@@ -25,7 +25,7 @@ The frontend application provides user interface components for:
 
 ### Prerequisites
 
-- Node.js (>= 18)
+- Node.js (>= 24)
 - pnpm
 
 ### Installation
