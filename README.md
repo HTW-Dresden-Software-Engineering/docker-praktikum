@@ -29,91 +29,118 @@ Heres a cheatsheet with the most important Docker commands and options you need 
 ### Dockerfile Commands
 
 ### `FROM <image>[:<tag>]`
+
 Specifies the base image to start building from. Usually the first instruction in a Dockerfile.
-```
+
+```docker image
 FROM ubuntu:26.04
 FROM node:26-alpine
 ```
 
 ### `RUN <command>`
+
 Executes commands in a new layer on top of the current image.
-```
+
+```docker image
 RUN apt-get update && apt-get install -y curl
 RUN npm install
 ```
 
 ### `COPY <src> <dest>`
+
 Copies files or directories from the build context into the image.
-```
+
+```docker image
 COPY . /app
 COPY package.json /app/
 ```
 
 ### `ADD <src> <dest>`
+
 Similar to COPY but with additional features (can extract tar files and download from URLs).
-```
+
+```docker image
 ADD https://example.com/file.tar.gz /tmp/
 ```
 
 ### `WORKDIR <path>`
+
 Sets the working directory for subsequent instructions.
-```
+
+```docker image
 WORKDIR /app
 ```
 
 ### `ENV <key>=<value>`
+
 Sets environment variables inside the container.
-```
+
+```docker image
 ENV NODE_ENV=production
 ENV PATH="/usr/local/bin:${PATH}"
 ```
 
 ### `EXPOSE <port>`
+
 Documents which ports the container will listen on at runtime (doesn't actually publish them).
-```
+
+```docker image
 EXPOSE 80
 EXPOSE 80/tcp 443/tcp
 ```
 
 ### `CMD ["executable", "param1", "param2"]`
+
 Provides defaults for an executing container. Only the last CMD will take effect.
-```
+
+```docker image
 CMD ["node", "app.js"]
 CMD ["nginx", "-g", "daemon off;"]
 ```
 
 ### `ENTRYPOINT ["executable", "param1", "param2"]`
+
 Configures the container to run as an executable. CMD values will be appended as arguments.
-```
+
+```docker image
 ENTRYPOINT ["npm", "start"]
 ```
 
 ### `VOLUME ["/data"]`
+
 Creates a mount point for external volumes.
-```
+
+```docker image
 VOLUME ["/var/log", "/data"]
 ```
 
 ### `USER <username or UID>`
+
 Sets the user that will run subsequent RUN, CMD, or ENTRYPOINT instructions.
-```
+
+```docker image
 USER node
 ```
 
 ### `ARG <name>[=<default value>]`
+
 Defines build-time variables that can be passed at build time.
-```
+
+```docker image
 ARG VERSION=latest
 ARG BUILD_DATE
 ```
 
 ### `HEALTHCHECK`
+
 Tells Docker how to test if the container is still working correctly.
-```
+
+```docker image
 HEALTHCHECK --interval=5m --timeout=3s CMD curl -f http://localhost/ || exit 1
 ```
 
-### Example of a complete Dockerfile:
+### Example of a complete Dockerfile
+
 ```dockerfile
 FROM node:26-alpine
 
@@ -232,6 +259,7 @@ Creates and starts a new container from an image.
   ```
 
 - `--cpus`: Limit CPU usage
+
   ```
   docker run --cpus 0.5 nginx  # Use up to 50% of one CPU
   ```

@@ -42,7 +42,7 @@ pnpm install
 pnpm dev
 ```
 
-The development server will run on http://localhost:5173 by default.
+The development server will run on <http://localhost:5173> by default.
 
 ### Build for Production
 
