@@ -4,7 +4,7 @@
 
 Since your examples are now running in Docker, you can push them to a Docker registry. This allows you to share your images with others or deploy them to a production environment.
 
-In the Tutorial you already learned how to push images to Docker Hub. 
+In the Tutorial you already learned how to push images to Docker Hub.
 
 1. Try to push your images either to docker Hub or to a private registry. You can use [Docker Hub](https://hub.docker.com/) or [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for this purpose.
 
