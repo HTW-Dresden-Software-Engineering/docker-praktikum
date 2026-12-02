@@ -31,8 +31,8 @@ Heres a cheatsheet with the most important Docker commands and options you need 
 ### `FROM <image>[:<tag>]`
 Specifies the base image to start building from. Usually the first instruction in a Dockerfile.
 ```
-FROM ubuntu:20.04
-FROM node:14-alpine
+FROM ubuntu:26.04
+FROM node:26-alpine
 ```
 
 ### `RUN <command>`
@@ -115,7 +115,7 @@ HEALTHCHECK --interval=5m --timeout=3s CMD curl -f http://localhost/ || exit 1
 
 ### Example of a complete Dockerfile:
 ```dockerfile
-FROM node:16-alpine
+FROM node:26-alpine
 
 # Set working directory
 WORKDIR /app
@@ -124,7 +124,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies
-RUN npm install --production
+RUN npm install --omit=dev
 
 # Copy application code
 COPY . .
