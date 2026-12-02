@@ -1,7 +1,11 @@
-from fastapi import FastAPI, HTTPException, Body
-from pydantic import BaseModel
+import os
+import sqlite3
+from contextlib import closing
 from typing import Dict, List, Optional
+
 import uvicorn
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="Users API", version="1.0")
@@ -49,14 +53,47 @@ class User(UserBase):
     }
 
 
-# In-memory database
-users: Dict[int, Dict] = {
-    1: {"id": 1, "name": "Alice", "email": "alice@example.com"},
-    2: {"id": 2, "name": "Bob", "email": "bob@example.com"}
-}
-next_id = 3
+# SQLite database
+#
+# The database is a single file. Inside a container this file lives in the
+# container's writable layer and is LOST when the container is removed,
+# unless the directory is mounted as a volume (see tasks/5).
+DB_PATH = os.getenv("DB_PATH", "data/users.db")
 
-# GET all users
+
+def get_connection() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    """Create the users table and add two example users if it is empty."""
+    db_dir = os.path.dirname(DB_PATH)
+    if db_dir:
+        os.makedirs(db_dir, exist_ok=True)
+    with closing(get_connection()) as conn, conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS users ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)"
+        )
+        if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+            conn.executemany(
+                "INSERT INTO users (name, email) VALUES (?, ?)",
+                [("Alice", "alice@example.com"), ("Bob", "bob@example.com")],
+            )
+
+
+def fetch_user(conn: sqlite3.Connection, user_id: int) -> Dict:
+    row = conn.execute("SELECT id, name, email FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return dict(row)
+
+
+init_db()
+
+# Root endpoint
 
 
 @app.get("/", tags=["root"], summary="Root endpoint")
@@ -71,12 +108,24 @@ def read_root():
     }
 
 
+@app.get("/health", tags=["root"], summary="Health check")
+def health():
+    """
+    Used by the Docker HEALTHCHECK: succeeds only if the database is reachable
+    """
+    with closing(get_connection()) as conn:
+        conn.execute("SELECT 1")
+    return {"status": "ok"}
+
+
 @app.get("/users", response_model=List[User], tags=["users"], summary="Get all users")
 def get_users():
     """
     Retrieve a list of all users in the system
     """
-    return list(users.values())
+    with closing(get_connection()) as conn:
+        rows = conn.execute("SELECT id, name, email FROM users ORDER BY id").fetchall()
+    return [dict(row) for row in rows]
 
 # GET a specific user
 
@@ -86,9 +135,8 @@ def get_user(user_id: int):
     """
     Retrieve a specific user by their ID
     """
-    if user_id not in users:
-        raise HTTPException(status_code=404, detail="User not found")
-    return users[user_id]
+    with closing(get_connection()) as conn:
+        return fetch_user(conn, user_id)
 
 # POST - Create a new user
 
@@ -98,15 +146,11 @@ def create_user(user: UserCreate):
     """
     Create a new user with the provided name and email
     """
-    global next_id
-    new_user = {
-        "id": next_id,
-        "name": user.name,
-        "email": user.email
-    }
-    users[next_id] = new_user
-    next_id += 1
-    return new_user
+    with closing(get_connection()) as conn, conn:
+        cursor = conn.execute(
+            "INSERT INTO users (name, email) VALUES (?, ?)", (user.name, user.email)
+        )
+        return fetch_user(conn, cursor.lastrowid)
 
 # PUT - Update a user completely
 
@@ -116,15 +160,12 @@ def update_user(user_id: int, user: UserUpdate):
     """
     Update all fields of an existing user
     """
-    if user_id not in users:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    users[user_id] = {
-        "id": user_id,
-        "name": user.name,
-        "email": user.email
-    }
-    return users[user_id]
+    with closing(get_connection()) as conn, conn:
+        fetch_user(conn, user_id)
+        conn.execute(
+            "UPDATE users SET name = ?, email = ? WHERE id = ?", (user.name, user.email, user_id)
+        )
+        return fetch_user(conn, user_id)
 
 # PATCH - Update parts of a user
 
@@ -134,17 +175,17 @@ def partial_update_user(user_id: int, user: UserPartialUpdate):
     """
     Update one or more fields of an existing user
     """
-    if user_id not in users:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    stored_user = users[user_id]
-
-    if user.name is not None:
-        stored_user["name"] = user.name
-    if user.email is not None:
-        stored_user["email"] = user.email
-
-    return stored_user
+    with closing(get_connection()) as conn, conn:
+        stored_user = fetch_user(conn, user_id)
+        if user.name is not None:
+            stored_user["name"] = user.name
+        if user.email is not None:
+            stored_user["email"] = user.email
+        conn.execute(
+            "UPDATE users SET name = ?, email = ? WHERE id = ?",
+            (stored_user["name"], stored_user["email"], user_id),
+        )
+        return stored_user
 
 # DELETE - Remove a user
 
@@ -154,10 +195,9 @@ def delete_user(user_id: int):
     """
     Delete a user from the system
     """
-    if user_id not in users:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    deleted_user = users.pop(user_id)
+    with closing(get_connection()) as conn, conn:
+        deleted_user = fetch_user(conn, user_id)
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     return {"message": f"User {deleted_user['name']} deleted successfully"}
 
 

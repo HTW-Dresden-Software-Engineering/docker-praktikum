@@ -1,0 +1,5 @@
+# Everything needed to RUN the app, plus the tools needed to TEST it.
+# The production image only installs requirements.txt.
+-r requirements.txt
+pytest==9.2.0
+httpx2==2.17.0

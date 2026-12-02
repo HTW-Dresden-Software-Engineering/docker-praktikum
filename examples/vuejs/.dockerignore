@@ -1,9 +1,17 @@
+# Keep the build context small and free of local-only files.
+# Everything listed here is never sent to the Docker daemon.
+node_modules/
+dist/
+*.Dockerfile
+.vscode/
 .editorconfig
 .gitattributes
 .gitignore
 .prettierrc.json
+eslint.config.ts
 README.md
-eslingg.config.ts
-node_modules/
-dist/
-.vscode/
+# Local development settings (VITE_API_URL=http://localhost:8000).
+# If this file were copied into the image, Vite would read it during the build,
+# and the image would quietly depend on a file meant for your laptop.
+# The image is configured with ARG VITE_API_URL in the Dockerfile instead.
+.env

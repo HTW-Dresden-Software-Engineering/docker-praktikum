@@ -1,24 +1,46 @@
+# Start everything:   docker compose up -d --build
+# Stop everything:    docker compose down        (add -v to also delete the database volume)
+#
+# Compose automatically creates a network for this project. Every service can
+# reach the others by their SERVICE NAME - that is why the frontend can talk
+# to http://backend:8000.
+
 services:
   frontend:
     build:
       context: ./vuejs
       dockerfile: 1_base_image.Dockerfile
       args:
-        VITE_API_URL: /api/
-    image: ghcr.io/htw-software-engineering-ss25-ws25/vuejs-example:latest
+        # Build-time setting, baked into the JavaScript bundle
+        VITE_API_URL: /api
+    # ${VAR:-default} is filled in from your shell or from a .env file next to this file.
+    # To push to your own registry, e.g. GitHub:
+    #   IMAGE_PREFIX=ghcr.io/<your-github-username> docker compose build
+    #   IMAGE_PREFIX=ghcr.io/<your-github-username> docker compose push
+    image: ${IMAGE_PREFIX:-docker-praktikum}/vuejs-example:${TAG:-latest}
+    environment:
+      # Runtime setting, read by nginx when the container starts
+      BACKEND_URL: http://backend:8000
     ports:
       - "80:80"
-    container_name: frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        # Wait until the backend's HEALTHCHECK reports "healthy",
+        # not just until its container has been started.
+        condition: service_healthy
 
   backend:
     build:
       context: ./python
-      dockerfile: 1_base_image.Dockerfile
-    image: ghcr.io/htw-software-engineering-ss25-ws25/fastapi-example:latest
+      dockerfile: 3_production.Dockerfile
+    image: ${IMAGE_PREFIX:-docker-praktikum}/fastapi-example:${TAG:-latest}
     ports:
       - "8000:8000"
-    container_name: backend
+    volumes:
+      # Named volume: the SQLite database survives "docker compose down" and rebuilds
+      - backend-data:/app/data
     restart: unless-stopped
+
+volumes:
+  backend-data:

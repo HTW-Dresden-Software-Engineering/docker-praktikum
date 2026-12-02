@@ -1,109 +1,117 @@
-# Docker Compose Application: User Management System
+# Example Application: User Management System
 
-This repository contains a containerized application that includes a Python FastAPI backend and a Vue.js frontend. The application demonstrates a simple user management system with CRUD operations.
+A small application with a Python FastAPI backend and a Vue.js frontend. It is a simple user management system with CRUD operations, and it is the example the tasks in [`../tasks`](../tasks) build on.
 
 ## Architecture
 
-The application consists of two main services:
+```text
+ Browser
+    │  http://localhost
+    ▼
+┌──────────────────────────┐   /api/...    ┌──────────────────────────┐
+│ frontend (nginx, port 80)│ ────────────► │ backend (FastAPI, 8000)  │
+│ serves the built Vue app │  http://      │ REST API                 │
+│ + forwards /api/ calls   │  backend:8000 │ SQLite in /app/data ─────┼──► volume "backend-data"
+└──────────────────────────┘               └──────────────────────────┘
+          (both containers are on the same Docker network)
+```
 
-### Backend Service
+### Backend (`python/`)
 
-- **Technology**: Python with FastAPI
-- **Purpose**: Provides a RESTful API for user management
-- **Endpoints**: CRUD operations for users
-- **Container**: Python 3.13 slim image
+- **Technology**: Python with FastAPI, data stored in SQLite (one file)
 - **Port**: 8000
+- **Database file**: set by the environment variable `DB_PATH` (default `data/users.db`)
+- **Dockerfiles**, one step per file. Compare them side by side:
 
-### Frontend Service
+  | File | What it adds |
+  |------|--------------|
+  | `1_base_image.Dockerfile` | The minimum: base image, install dependencies, copy code, start. Layer order chosen for caching. |
+  | `2_multi_stage.Dockerfile` | Multi-stage build: a `test` stage runs the unit tests, the final image contains no test tools. |
+  | `3_production.Dockerfile` | Non-root user, data directory for a volume, `HEALTHCHECK`, container-friendly Python settings. |
 
-- **Technology**: Vue.js with TypeScript
-- **Purpose**: Web interface for user management
-- **Features**: Create, Read, Update, Delete users
-- **Container**: Multi-stage build using Node.js for building and Nginx for serving
+### Frontend (`vuejs/`)
+
+- **Technology**: Vue.js with TypeScript, built with Vite
 - **Port**: 80
+- **Dockerfile**: `1_base_image.Dockerfile`, a multi-stage build. Node.js + pnpm build the app, and only the resulting static files are copied into a small nginx image.
+- **Configuration**, at two different points in time:
+
+  | Setting | When it is applied | How to change it |
+  |---------|--------------------|------------------|
+  | `VITE_API_URL` (default `/api`) | **Build time**: written into the JavaScript bundle | `docker build --build-arg VITE_API_URL=...` (needs a rebuild) |
+  | `BACKEND_URL` (default `http://backend:8000`) | **Runtime**: read by nginx when the container starts | `docker run -e BACKEND_URL=...` (no rebuild) |
 
 ## Prerequisites
 
-- [Docker](https://docs.docker.com/get-docker/)
-- [Docker Compose](https://docs.docker.com/compose/install/)
+- [Docker Desktop](https://docs.docker.com/get-docker/) or Docker Engine with the Compose plugin (`docker compose version` should work)
 
-## Running the Application
+## Running the application
 
-1. Clone the repository:
+### Option A: Docker Compose (everything at once)
 
-   ```bash
-   git clone <repository-url>
-   cd docker-praktikum
-   ```
+```bash
+cd examples
+docker compose up -d --build
+```
 
-2. Start the services using Docker Compose:
+- Frontend: <http://localhost>
+- Backend API: <http://localhost:8000> (Swagger UI: <http://localhost:8000/docs>)
 
-   ```bash
-   cd examples
-   docker-compose up -d
-   ```
+```bash
+docker compose ps          # status, including (healthy)
+docker compose logs -f     # follow the logs of all services
+docker compose down        # stop and remove containers + network (data is kept)
+docker compose down -v     # ... and also delete the database volume
+```
 
-3. Access the application:
-   - Frontend: http://localhost
-   - Backend API: http://localhost:8000
+### Option B: plain `docker` commands (what Compose does for you)
 
-## Features
+```bash
+cd examples
 
-The application provides a web interface for:
+docker build -t backend-example  -f python/1_base_image.Dockerfile python
+docker build -t frontend-example -f vuejs/1_base_image.Dockerfile  vuejs
 
-- Listing all users
-- Creating new users
-- Retrieving user details by ID
-- Updating existing user information
-- Deleting users
+# A user-defined network gives the containers DNS: they find each other by name
+docker network create user-app
 
-## API Endpoints
+# The container NAME "backend" is what nginx in the frontend looks for
+docker run -d --name backend  --network user-app -p 8000:8000 backend-example
+docker run -d --name frontend --network user-app -p 80:80     frontend-example
+```
 
-The backend provides the following API endpoints:
+If you start the frontend without the backend, or not on the same network, the page still loads but every API call fails with `502 Bad Gateway`.
 
-- `GET /users` - List all users
-- `GET /users/{id}` - Get user by ID
-- `POST /users` - Create a new user
-- `PUT /users/{id}` - Update a user
-- `DELETE /users/{id}` - Delete a user
+## API endpoints
 
-## Development
+- `GET /users`: list all users
+- `GET /users/{id}`: get a user by ID
+- `POST /users`: create a new user
+- `PUT /users/{id}`: update a user
+- `PATCH /users/{id}`: partially update a user
+- `DELETE /users/{id}`: delete a user
+- `GET /health`: health check (used by the Docker `HEALTHCHECK`)
 
-### Frontend Development
+## Development without Docker
 
-The Vue.js frontend is located in the [`examples/vuejs`](examples/vuejs) directory.
+### Backend
+
+```bash
+cd examples/python
+python -m venv venv && source venv/bin/activate
+pip install -r requirements-dev.txt     # app + test dependencies
+uvicorn main:app --reload --port 8000
+python -m pytest unit_tests.py           # run the tests
+```
+
+`requirements.txt` lists only what the app needs to run. `requirements-dev.txt` adds the test tools. The production image installs only the first one.
+
+### Frontend
 
 ```bash
 cd examples/vuejs
 pnpm install
-pnpm dev
+pnpm dev        # http://localhost:5173, talks to http://localhost:8000 (see .env)
 ```
 
-See the Vue.js README for more information.
-
-### Backend Development
-
-The Python backend is located in the [`examples/python`](examples/python) directory.
-
-```bash
-cd examples/python
-pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-## Docker Configuration
-
-The application uses Docker Compose to orchestrate two containers:
-
-1. **Backend Container**:
-
-   - Built from the Python 3.13 slim image
-   - Installs dependencies from requirements.txt
-   - Exposes port 8000
-
-2. **Frontend Container**:
-   - Uses a multi-stage build:
-     - Build stage: Node.js to compile and build the Vue application
-     - Production stage: Nginx to serve the static files
-   - Configured to proxy API requests to the backend
-   - Exposes port 80
+See the [Vue.js README](vuejs/README.md) for more information.

@@ -69,7 +69,7 @@ const findUser = async () => {
 const onSubmit = form.handleSubmit(async (values) => {
   try {
     const { id, ...updateData } = values
-    const response = await fetch(`http://localhost:8000/users/${id}`, {
+    const response = await fetch(`${import.meta.env.VITE_API_URL}/users/${id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
