@@ -24,7 +24,7 @@ A small application with a Python FastAPI backend and a Vue.js frontend. It is a
 - **Dockerfiles**, one step per file. Compare them side by side:
 
   | File | What it adds |
-  |------|--------------|
+  | ------ | -------------- |
   | `1_base_image.Dockerfile` | The minimum: base image, install dependencies, copy code, start. Layer order chosen for caching. |
   | `2_multi_stage.Dockerfile` | Multi-stage build: a `test` stage runs the unit tests, the final image contains no test tools. |
   | `3_production.Dockerfile` | Non-root user, data directory for a volume, `HEALTHCHECK`, container-friendly Python settings. |
