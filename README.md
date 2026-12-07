@@ -387,7 +387,10 @@ docker scout cves --only-severity critical,high my_image:1.0  # list the vulnera
 
 # Open-source alternative without an account: Trivy, run as a container
 docker save my_image:1.0 -o image.tar
-docker run --rm -v "$PWD":/scan aquasec/trivy:0.77.0 image --input /scan/image.tar --severity HIGH,CRITICAL --ignore-unfixed
+docker run --rm -v "$PWD":/scan -v trivy-cache:/root/.cache aquasec/trivy:0.77.0 \
+  image --input /scan/image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
+# images in a registry can be scanned directly, without docker save
+docker run --rm -v trivy-cache:/root/.cache aquasec/trivy:0.77.0 image --scanners vuln python:3.15-slim
 ```
 
 `--ignore-unfixed` hides problems for which no fix exists yet, because you can't do anything about those right now. Typical fixes:

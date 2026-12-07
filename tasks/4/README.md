@@ -58,13 +58,58 @@ docker ps          # watch the STATUS column for a few seconds
 
 ### 5. Scan for vulnerabilities
 
-Images contain an operating system and many libraries. Scanners compare them with databases of known vulnerabilities (CVEs). See [Image security](../../README.md#image-security) in the cheatsheet for the commands.
+Images contain an operating system and many libraries. Scanners compare them with databases of known vulnerabilities (CVEs). See also [Image security](../../README.md#image-security) in the cheatsheet.
 
-1. Scan `backend:v1` and `backend:v3` (only `HIGH` and `CRITICAL`), with either `docker scout cves` (needs a Docker Hub login) or Trivy (no account needed).
+#### Example: scanning an image with Trivy
+
+[Trivy](https://trivy.dev) is an open-source scanner. It runs as a container, so you don't have to install anything, and it needs no account. (The alternative `docker scout cves` needs a Docker Hub login.)
+
+The Trivy container can't see the images on your machine. Export the image to a file first, and mount the folder with the file into the container:
+
+```bash
+cd examples/python
+docker build -f 3_production.Dockerfile -t backend:v3 .
+docker save backend:v3 -o backend-v3.tar
+
+docker run --rm \
+  -v "$PWD":/scan \
+  -v trivy-cache:/root/.cache \
+  aquasec/trivy:0.77.0 image --input /scan/backend-v3.tar \
+    --scanners vuln --severity HIGH,CRITICAL
+
+rm backend-v3.tar
+```
+
+- `-v "$PWD":/scan` mounts the current folder, so Trivy can read the `.tar` file (PowerShell: `-v "${PWD}:/scan"`).
+- `-v trivy-cache:/root/.cache` keeps Trivy's vulnerability database in a named volume. The first scan downloads it (about 150 MB), and later scans reuse it. When you're done with the task, remove it with `docker volume rm trivy-cache` (it grows to 1–2 GB).
+- `--scanners vuln` only looks for vulnerabilities. By default Trivy also searches the image for leaked secrets (passwords, keys), which is slower.
+- `--severity HIGH,CRITICAL` hides the less important findings.
+- Delete the `.tar` file afterwards. Left in the folder, it would be sent to Docker as part of the build context on every build.
+
+Images from a registry can be scanned directly, without `docker save`. Trivy downloads them itself:
+
+```bash
+docker run --rm -v trivy-cache:/root/.cache aquasec/trivy:0.77.0 image \
+  --scanners vuln --severity HIGH,CRITICAL python:3.15-slim
+```
+
+**Reading the output:** first a *Report Summary* lists every scanned part of the image (the operating system, e.g. `debian 13.8`, and each Python package) with its number of findings. Then there is one table per part with findings:
+
+| Column | Meaning |
+| --- | --- |
+| Library | The affected package |
+| Vulnerability | ID of the vulnerability (`CVE-...`, `GHSA-...`), with a link to the details |
+| Severity | `LOW` … `CRITICAL` |
+| Status | `fixed`: a fixed version exists. `affected`: no fix available yet. `fix_deferred`: the distribution has postponed the fix. `will_not_fix`: no fix is planned (often because it's not exploitable in practice) |
+| Installed Version / Fixed Version | What is in the image, and from which version on the problem is fixed |
+
+#### Your turn
+
+1. Scan `backend:v1` and `backend:v3` (only `HIGH` and `CRITICAL`), as in the example above.
 2. Where do the findings come from: your app's dependencies, Python's tools, or the Debian base system?
 3. `3_production.Dockerfile` removes `pip` from the final image. Comment out that line, rebuild, and scan again. What changes? Why does the image not get smaller?
 4. Scan once with and once without `--ignore-unfixed`. What is the difference, and which findings can you actually do something about?
-5. **Extra:** scan `python:3.15-alpine` and compare the number of findings with `python:3.15-slim`.
+5. **Extra:** scan `python:3.15-alpine` and `python:3.15-slim` directly from the registry (second example above) and compare the number of findings.
 
 ### 6. Labels
 
