@@ -15,6 +15,7 @@ Start by forking this repository to your own GitHub account. Then clone your for
   - [Dockerfile instructions](#dockerfile-instructions)
   - [Containers](#containers)
   - [Images and builds](#images-and-builds)
+  - [Image security](#image-security)
   - [Registries](#registries)
   - [Networks](#networks)
   - [Volumes](#volumes)
@@ -47,9 +48,10 @@ Each task has its own folder with a README.md that contains the learning goals, 
 | 1 | [Get to know Docker](tasks/1/README.md) | Images vs. containers, `docker run`, ports |
 | 2 | [Run the examples with plain `docker`](tasks/2/README.md) | Build, run, logs, exec, networks and container DNS, build-time vs. runtime config |
 | 3 | [Write your own Dockerfile](tasks/3/README.md) | Dockerfile instructions, layer cache, `.dockerignore`, image size |
-| 4 | [Multi-stage builds and best practices](tasks/4/README.md) | Multi-stage builds, build targets, non-root user, healthchecks |
-| 5 | [Docker Compose and volumes](tasks/5/README.md) | Compose, named volumes vs. bind mounts, `depends_on` with healthchecks |
+| 4 | [Multi-stage builds and best practices](tasks/4/README.md) | Multi-stage builds, build targets, non-root user, healthchecks, vulnerability scanning, labels |
+| 5 | [Docker Compose and volumes](tasks/5/README.md) | Compose, named volumes vs. bind mounts, `depends_on` with healthchecks, resource limits, logging, secrets |
 | 6 | [Working with registries](tasks/6/README.md) | Tags, digests, pushing and pulling, multi-platform images |
+| 7 | [Developing with containers](tasks/7/README.md) | Dev vs. production setup, `docker compose watch`, hot reload, bind mounts for development |
 
 ## Cheatsheet
 
@@ -170,6 +172,15 @@ Documents which port the app listens on. It does **not** publish the port: that 
 ```dockerfile
 EXPOSE 80
 EXPOSE 80/tcp 443/tcp
+```
+
+#### `LABEL <key>=<value>`
+
+Adds metadata to the image, visible with `docker image inspect`. Use the standard [OCI keys](https://github.com/opencontainers/image-spec/blob/main/annotations.md). GitHub uses `org.opencontainers.image.source` to link an image in `ghcr.io` to its repository.
+
+```dockerfile
+LABEL org.opencontainers.image.title="my-app" \
+      org.opencontainers.image.source="https://github.com/myuser/my-app"
 ```
 
 #### `USER <username or UID>`
@@ -300,6 +311,7 @@ Creates and starts a new container from an image. If the image is not on your ma
 | `--restart` | Restart policy: `no`, `on-failure`, `always`, `unless-stopped` | `docker run --restart unless-stopped nginx` |
 | `--platform` | Run an image for a different CPU architecture (slower, emulated) | `docker run --platform linux/amd64 my_image` |
 | `--memory`, `--cpus` | Limit memory / CPU | `docker run --memory 512m --cpus 0.5 nginx` |
+| `--read-only` | Make the container's file system read-only (writable only through volumes) | `docker run --read-only -v app-data:/app/data my_image` |
 
 Options always come **before** the image name. Everything after it is passed to the container as its command.
 
@@ -364,6 +376,25 @@ docker rmi my_image:1.0               # remove an image
 #### `docker init`
 
 Asks a few questions and generates a `Dockerfile`, `.dockerignore` and `compose.yaml` for your project. Good as a starting point that you then read and adjust.
+
+### Image security
+
+Images contain a whole operating system plus libraries, and new vulnerabilities (CVEs) are found in them all the time. Scan your images regularly and rebuild them when the base image gets fixes.
+
+```bash
+docker scout quickview my_image:1.0                          # overview (needs a free Docker Hub login)
+docker scout cves --only-severity critical,high my_image:1.0  # list the vulnerabilities
+
+# Open-source alternative without an account: Trivy, run as a container
+docker save my_image:1.0 -o image.tar
+docker run --rm -v "$PWD":/scan aquasec/trivy:0.77.0 image --input /scan/image.tar --severity HIGH,CRITICAL --ignore-unfixed
+```
+
+`--ignore-unfixed` hides problems for which no fix exists yet, because you can't do anything about those right now. Typical fixes:
+
+- Use a newer or smaller base image (`-slim`, `-alpine`, distroless): what is not in the image cannot be vulnerable.
+- Update your own dependencies (the lockfile).
+- Remove tools that are only needed for building from the final image, for example with a multi-stage build.
 
 ### Registries
 
@@ -435,7 +466,7 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "80:80"                      # HOST:CONTAINER
+      - "8080:80"                    # HOST:CONTAINER
     depends_on:
       backend:
         condition: service_healthy   # wait until the backend is healthy, not just started
@@ -460,7 +491,68 @@ docker compose push                 # push the images to the names given under "
 docker compose config               # show the final config after ${VARIABLES} are filled in
 ```
 
-Compose reads variables like `${TAG:-latest}` from your shell or from a `.env` file next to the Compose file.
+Compose reads variables like `${TAG:-latest}` from your shell or from a `.env` file next to the Compose file. Use `-f` to choose a different file: `docker compose -f compose.dev.yaml up`.
+
+#### Resource limits and logging
+
+```yaml
+services:
+  backend:
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"            # at most one CPU core
+          memory: 256M           # the container is killed (OOM) if it needs more
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"          # rotate the log file at 10 MB ...
+        max-file: "3"            # ... and keep at most 3 files
+```
+
+Without these limits, one container can use all the memory of the machine, and its logs grow until the disk is full. Check the limits with `docker stats`.
+
+#### Secrets
+
+Don't write passwords into the Compose file or into `environment:`, where they show up in `docker inspect`. Compose mounts secrets as files under `/run/secrets/<name>`. Many official images can read their password from such a file (`..._FILE` variables):
+
+```yaml
+services:
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+
+secrets:
+  db_password:
+    file: ./db_password.txt      # keep this file out of Git!
+```
+
+#### Development with `watch`
+
+`docker compose watch` starts the services and then copies changed files into the running containers (`sync`) or rebuilds the image (`rebuild`). You edit the code on your machine, and the app in the container reloads.
+
+```yaml
+services:
+  backend:
+    build: ./backend
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--reload"]
+    develop:
+      watch:
+        - action: sync           # copy changes into the container
+          path: ./backend/main.py
+          target: /app/main.py
+        - action: rebuild        # rebuild the image when dependencies change
+          path: ./backend/requirements.txt
+```
+
+```bash
+docker compose -f compose.dev.yaml watch
+```
+
+A working setup for the example app is [`examples/compose.dev.yaml`](examples/compose.dev.yaml).
 
 ### Cleaning up
 
@@ -489,4 +581,5 @@ docker system prune -a --volumes    # everything unused, including images and vo
 | `exec format error` / `no matching manifest for linux/amd64` | The image was built for another CPU architecture (e.g. on an Apple Silicon Mac). Build with `--platform linux/amd64,linux/arm64`. |
 | `permission denied` when writing to a volume | The container runs as a non-root user that doesn't own the directory. Create it with `chown` in the Dockerfile, or fix the folder's owner for bind mounts. |
 | `exec: "bash": executable file not found` | The image has no bash (e.g. alpine). Use `sh`. |
+| Container restarts again and again, `docker inspect` shows `OOMKilled: true` | It needed more memory than its limit. Raise `--memory` / `limits.memory`, or find out why the app uses so much. |
 | Disk is full | `docker system df`, then the commands under [Cleaning up](#cleaning-up). |

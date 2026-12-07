@@ -36,10 +36,10 @@ docker run -d --name backend -p 8000:8000 backend-example
 
 ```bash
 docker build -t frontend-example -f vuejs/1_base_image.Dockerfile vuejs
-docker run -d --name frontend -p 80:80 frontend-example
+docker run -d --name frontend -p 8080:80 frontend-example
 ```
 
-Open <http://localhost>. The page loads, but the list of users stays empty. In the browser's developer tools (Network tab) you will see that the calls to `/api/users` fail with **502 Bad Gateway**.
+Open <http://localhost:8080> and click "Get Users". The page loads, but loading the users fails with an error message. In the browser's developer tools (Network tab) you can see that the calls to `/api/users` fail with **502 Bad Gateway**.
 
 Find out why. Read `vuejs/nginx.conf.template`: where does nginx forward `/api/` requests to? Can the name `backend` be resolved from inside the frontend container? (Try `docker exec frontend nslookup backend`.)
 
@@ -49,7 +49,7 @@ Find out why. Read `vuejs/nginx.conf.template`: where does nginx forward `/api/`
 docker rm -f frontend backend
 docker network create user-app
 docker run -d --name backend  --network user-app -p 8000:8000 backend-example
-docker run -d --name frontend --network user-app -p 80:80     frontend-example
+docker run -d --name frontend --network user-app -p 8080:80   frontend-example
 ```
 
 The app should now work completely. Run `docker network inspect user-app` and find both containers.

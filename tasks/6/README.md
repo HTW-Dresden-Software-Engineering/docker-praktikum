@@ -39,6 +39,8 @@ docker compose push
 
 Check in the web interface of your registry that both images have arrived.
 
+On GHCR, open the package page: thanks to the label `org.opencontainers.image.source` (Task 4) it is linked to your repository. If it isn't, check that the label points to your fork and rebuild.
+
 ### 3. Tags and digests
 
 1. Push the same image again under a second tag, `latest`: `docker tag $IMAGE_PREFIX/fastapi-example:1.0 $IMAGE_PREFIX/fastapi-example:latest`, then push.
