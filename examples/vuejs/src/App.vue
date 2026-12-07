@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import TheCreateUser from './components/TheCreateUser.vue';
-import TheGetUserById from './components/TheGetUserById.vue';
-import TheListUsers from './components/TheListUsers.vue';
-import ThePutUser from './components/ThePutUser.vue';
-import TheDeleteUser from './components/TheDeleteUser.vue';
-
-
-</script> 
+import TheCreateUser from './components/TheCreateUser.vue'
+import TheGetUserById from './components/TheGetUserById.vue'
+import TheListUsers from './components/TheListUsers.vue'
+import ThePutUser from './components/ThePutUser.vue'
+import TheDeleteUser from './components/TheDeleteUser.vue'
+</script>
 
 <template>
   <header class="p-8">

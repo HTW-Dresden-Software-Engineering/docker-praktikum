@@ -19,6 +19,14 @@ export default defineConfigWithVueTs(
 
   pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,
+
+  // The shadcn-vue components (Button, Card, Input, ...) are generated with
+  // single-word names on purpose, so the multi-word rule does not apply to them.
+  {
+    name: 'app/shadcn-ui',
+    files: ['src/components/ui/**/*.vue'],
+    rules: { 'vue/multi-word-component-names': 'off' },
+  },
   ...pluginOxlint.configs['flat/recommended'],
   skipFormatting,
 )
