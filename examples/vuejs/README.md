@@ -25,7 +25,7 @@ The frontend application provides user interface components for:
 
 ### Prerequisites
 
-- Node.js (>= 18)
+- Node.js (>= 24)
 - pnpm
 
 ### Installation
@@ -42,7 +42,7 @@ pnpm install
 pnpm dev
 ```
 
-The development server will run on http://localhost:5173 by default.
+The development server will run on <http://localhost:5173> by default.
 
 ### Build for Production
 
