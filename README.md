@@ -1,19 +1,38 @@
 # Praktikum Docker
 
-## This is a repository for the Docker practical course at the University of Applied Sciences
+Repository for the Docker practical course at the University of Applied Sciences.
 
-Start by forking this repository to your own GitHub account. Then, clone it to your local machine to work on the tasks.
+Start by forking this repository to your own GitHub account. Then clone your fork to your local machine to work on the tasks.
 
-### Table of Contents
+## Table of Contents
 
+- [Prerequisites](#prerequisites)
 - [Basics](#basics)
 - [Examples](#examples)
 - [Tasks](#tasks)
 - [Cheatsheet](#cheatsheet)
+  - [Concepts at a glance](#concepts-at-a-glance)
+  - [Dockerfile instructions](#dockerfile-instructions)
+  - [Containers](#containers)
+  - [Images and builds](#images-and-builds)
+  - [Registries](#registries)
+  - [Networks](#networks)
+  - [Volumes](#volumes)
+  - [Docker Compose](#docker-compose)
+  - [Cleaning up](#cleaning-up)
+  - [Troubleshooting](#troubleshooting)
+
+## Prerequisites
+
+- [Docker Desktop](https://docs.docker.com/get-docker/) (Windows, macOS) or Docker Engine with the Compose plugin (Linux)
+- Git and a GitHub account
+- For running the examples without Docker: Python 3 and Node.js with pnpm (see [`examples/README.md`](examples/README.md))
+
+Check your installation with `docker version` and `docker compose version`.
 
 ## Basics
 
-Check the Basics folder for a PDF containing the basics of Docker and theoretical knowledge about how Docker works and commands.
+The PDF [`basics/docker-theorie.pdf`](basics/docker-theorie.pdf) covers the theory: what containers are, how Docker works, and the most important commands.
 
 ## Examples
 
@@ -24,64 +43,98 @@ The [`examples`](examples) folder contains a small user management app: a Python
 Each task has its own folder with a README.md that contains the learning goals, the steps and the "done when" criteria. Work through them in order, because each task builds on the previous one.
 
 | # | Task | Concepts |
-| --- | ------ | ---------- |
+| --- | --- | --- |
 | 1 | [Get to know Docker](tasks/1/README.md) | Images vs. containers, `docker run`, ports |
-| 2 | [Run the examples with plain `docker`](tasks/2/README.md) | Build, run, logs, exec, networks & container DNS |
+| 2 | [Run the examples with plain `docker`](tasks/2/README.md) | Build, run, logs, exec, networks and container DNS, build-time vs. runtime config |
 | 3 | [Write your own Dockerfile](tasks/3/README.md) | Dockerfile instructions, layer cache, `.dockerignore`, image size |
-| 4 | [Multi-stage builds & best practices](tasks/4/README.md) | Multi-stage, build targets, non-root user, healthchecks, build-time vs. runtime config |
-| 5 | [Docker Compose & volumes](tasks/5/README.md) | Compose, named volumes vs. bind mounts, `depends_on` + health |
-| 6 | [Registries](tasks/6/README.md) | Tags, digests, pushing & pulling, multi-platform images |
+| 4 | [Multi-stage builds and best practices](tasks/4/README.md) | Multi-stage builds, build targets, non-root user, healthchecks |
+| 5 | [Docker Compose and volumes](tasks/5/README.md) | Compose, named volumes vs. bind mounts, `depends_on` with healthchecks |
+| 6 | [Working with registries](tasks/6/README.md) | Tags, digests, pushing and pulling, multi-platform images |
 
 ## Cheatsheet
 
-Here's a cheatsheet with the most important Docker commands and options you need to know for the practical course. This is not an exhaustive list, but it covers the most commonly used commands and options.
+The most important Docker commands and options for this course. It is not a complete reference: `docker <command> --help` and the [Docker docs](https://docs.docker.com/reference/) have all the details.
 
-### Dockerfile Commands
+In the examples, `my_container`, `my_image` and similar names are placeholders for your own names.
 
-### `FROM <image>[:<tag>]`
+### Concepts at a glance
 
-Specifies the base image to start building from. Usually the first instruction in a Dockerfile.
+| Term | Meaning |
+| --- | --- |
+| **Image** | Read-only template for containers: a file system plus metadata (default command, ports, environment ...). Built from a Dockerfile. |
+| **Container** | A running (or stopped) instance of an image. Gets its own writable layer, which is **deleted together with the container**. |
+| **Layer** | Each `RUN`, `COPY` and `ADD` instruction creates a layer. Unchanged layers are taken from the **build cache** instead of being rebuilt. |
+| **Build context** | The files sent to Docker when building (the `.` in `docker build .`). `COPY` can only see these files. |
+| **Registry** | Server that stores images, e.g. Docker Hub or `ghcr.io`. |
+| **Tag** | Human-readable name for an image version, e.g. `1.0` or `latest`. It can be moved to a different image at any time. |
+| **Digest** | `sha256:...` hash of an image. It always refers to exactly the same image. |
+| **Volume** | Storage managed by Docker that lives independently of containers. Used for data that must survive. |
+| **Bind mount** | A folder from your machine mounted into a container. |
+| **Network** | Connects containers. On a user-defined network, containers reach each other by name. |
+
+### Dockerfile instructions
+
+#### `FROM <image>[:<tag>] [AS <name>]`
+
+Sets the base image. Every Dockerfile starts with it. Use a specific tag instead of `latest`, and prefer small variants (`-slim`, `-alpine`).
 
 ```dockerfile
 FROM ubuntu:26.04
 FROM node:26-alpine
+FROM python:3.15-slim@sha256:08a4...   # pinned by digest: always exactly the same image
 ```
 
-### `RUN <command>`
-
-Executes commands in a new layer on top of the current image.
+Each `FROM` starts a new **stage**. With `AS <name>` you can build multi-stage images: build in one stage and copy only the result into a small final stage. The final image is the last stage.
 
 ```dockerfile
-RUN apt-get update && apt-get install -y curl
-RUN npm install
+FROM node:26-alpine AS build
+WORKDIR /app
+COPY . .
+RUN npm ci && npm run build
+
+FROM nginx:stable-alpine
+COPY --from=build /app/dist /usr/share/nginx/html
 ```
 
-### `COPY <src> <dest>`
+#### `RUN <command>`
 
-Copies files or directories from the build context into the image.
+Runs a command while building and saves the result as a new layer.
 
 ```dockerfile
-COPY . /app
-COPY package.json /app/
+# update + install + clean up in ONE instruction: separate RUNs would keep the package lists in the image
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN npm ci
 ```
 
-### `ADD <src> <dest>`
+#### `COPY [--chown=<user>] [--from=<stage>] <src> <dest>`
 
-Similar to COPY but with additional features (can extract tar files and download from URLs). Prefer `COPY` unless you need one of these features, because its behaviour is easier to predict.
+Copies files from the build context (or, with `--from`, from another stage) into the image.
+
+```dockerfile
+COPY package.json package-lock.json ./
+COPY --chown=node:node . .
+COPY --from=build /app/dist /usr/share/nginx/html
+```
+
+#### `ADD <src> <dest>`
+
+Like `COPY`, but it can also unpack local tar archives and download URLs. Prefer `COPY` unless you need one of these features, because its behaviour is easier to predict.
 
 ```dockerfile
 ADD https://example.com/file.tar.gz /tmp/
 ```
 
-### `WORKDIR <path>`
+#### `WORKDIR <path>`
 
-Sets the working directory for subsequent instructions.
+Sets the working directory for the following instructions and for the running container. Creates the directory if it doesn't exist. Use it instead of `RUN cd ...`, which only lasts for that one `RUN`.
 
 ```dockerfile
 WORKDIR /app
 ```
 
-### `ENV <key>=<value>`
+#### `ENV <key>=<value>`
 
 Sets environment variables. They are available during the following build steps **and** in the running container. They can be overridden at runtime with `docker run -e`.
 
@@ -90,63 +143,72 @@ ENV NODE_ENV=production
 ENV PATH="/usr/local/bin:${PATH}"
 ```
 
-### `EXPOSE <port>`
+#### `ARG <name>[=<default value>]`
 
-Documents which ports the container will listen on at runtime (doesn't actually publish them).
+Defines a variable that exists **only while the image is being built**. Set it with `docker build --build-arg NAME=value`. It is not available in the running container unless you copy it into an `ENV`.
+
+```dockerfile
+ARG VERSION=latest
+ARG VITE_API_URL=/api
+ENV VITE_API_URL=${VITE_API_URL}
+```
+
+Never pass secrets (passwords, tokens) with `ARG` or `ENV`: their values can be read from the image, for example with `docker history`. Use a secret mount instead, which is only available during that one `RUN`:
+
+```dockerfile
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
+```
+
+```bash
+docker build --secret id=npmrc,src=$HOME/.npmrc -t my_image .
+```
+
+#### `EXPOSE <port>`
+
+Documents which port the app listens on. It does **not** publish the port: that is what `docker run -p` does.
 
 ```dockerfile
 EXPOSE 80
 EXPOSE 80/tcp 443/tcp
 ```
 
-### `CMD ["executable", "param1", "param2"]`
+#### `USER <username or UID>`
 
-Provides the default command for the container. Only the last CMD takes effect, and arguments after the image name in `docker run IMAGE ...` replace it.
-
-Use the JSON ("exec") form `["executable", "arg"]`. The shell form `CMD node app.js` wraps the command in `/bin/sh -c`. Depending on the shell, your app may then not receive the stop signal from `docker stop` and is killed after 10 seconds instead of shutting down cleanly.
-
-```dockerfile
-CMD ["node", "app.js"]
-CMD ["nginx", "-g", "daemon off;"]
-```
-
-### `ENTRYPOINT ["executable", "param1", "param2"]`
-
-Configures the container to run as an executable. CMD values will be appended as arguments.
-
-```dockerfile
-ENTRYPOINT ["npm", "start"]
-```
-
-### `VOLUME ["/data"]`
-
-Marks a directory as a mount point. If you start the container without `-v` for that path, Docker silently creates an **anonymous** volume, which is easy to lose track of. Usually it is clearer to leave `VOLUME` out and mount a named volume explicitly with `docker run -v name:/data`.
-
-```dockerfile
-VOLUME ["/data"]
-```
-
-### `USER <username or UID>`
-
-Sets the user that runs the following RUN instructions and the container's CMD/ENTRYPOINT. Containers run as `root` by default, so switching to an unprivileged user is a cheap security win. The `node` images already contain a `node` user; for other images, create one with `useradd`.
+Sets the user that runs the following `RUN` instructions and the container's `CMD`/`ENTRYPOINT`. Containers run as `root` by default, so switching to an unprivileged user is a cheap security win. The `node` images already contain a `node` user; for other images, create one with `useradd` (or `adduser` on Alpine).
 
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home appuser
 USER appuser
 ```
 
-### `ARG <name>[=<default value>]`
+#### `CMD ["executable", "param1", "param2"]`
 
-Defines a variable that exists **only while the image is being built**. Set it with `docker build --build-arg NAME=value`. It is not available in the running container unless you copy it into an `ENV`. Never use ARG or ENV for secrets: their values are visible with `docker history`.
+The default command of the container. Only the last `CMD` takes effect, and anything after the image name in `docker run IMAGE ...` replaces it.
 
 ```dockerfile
-ARG VERSION=latest
-ARG BUILD_DATE
+CMD ["node", "server.js"]
+CMD ["nginx", "-g", "daemon off;"]
 ```
 
-### `HEALTHCHECK`
+Use the JSON ("exec") form `["executable", "arg"]`. The shell form `CMD node server.js` wraps the command in `/bin/sh -c`. Depending on the shell, your app may then not receive the stop signal from `docker stop` and is killed after 10 seconds instead of shutting down cleanly.
 
-Tells Docker how to test whether the container is still working. `docker ps` then shows `(healthy)` or `(unhealthy)`, and Compose can wait for it (`depends_on: condition: service_healthy`).
+#### `ENTRYPOINT ["executable", "param1"]`
+
+Makes the container behave like a fixed program. `CMD`, or the arguments after the image name in `docker run`, are appended as parameters:
+
+```dockerfile
+ENTRYPOINT ["ping", "-c", "3"]
+CMD ["localhost"]
+```
+
+```bash
+docker run my_ping                # runs: ping -c 3 localhost
+docker run my_ping example.com    # runs: ping -c 3 example.com
+```
+
+#### `HEALTHCHECK`
+
+Tells Docker how to test whether the container still works. `docker ps` then shows `(healthy)` or `(unhealthy)`, and Compose can wait for it (`depends_on: condition: service_healthy`).
 
 The command runs **inside** the container, so the tool has to exist there. `curl` is *not* included in `-slim` or `-alpine` images:
 
@@ -157,10 +219,29 @@ HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.
 HEALTHCHECK --interval=30s --timeout=3s CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
 ```
 
-### Example of a complete Dockerfile
+#### `VOLUME ["/data"]`
+
+Marks a directory as a mount point. If you start the container without `-v` for that path, Docker silently creates an **anonymous** volume, which is easy to lose track of. Usually it is clearer to leave `VOLUME` out and mount a named volume explicitly with `docker run -v name:/data`.
 
 ```dockerfile
-FROM node:16-alpine
+VOLUME ["/data"]
+```
+
+#### `.dockerignore`
+
+Lists files that are **not** sent to Docker when building, so they cannot end up in the image. Put it in the root of the build context and list dependencies, build output, local configuration and secrets:
+
+```text
+node_modules/
+dist/
+.env
+.git/
+```
+
+#### Example of a complete Dockerfile
+
+```dockerfile
+FROM node:26-alpine
 
 # Set working directory
 WORKDIR /app
@@ -189,344 +270,223 @@ EXPOSE 3000
 # Don't run as root
 USER node
 
+# Check that the app answers (busybox wget is part of the alpine image)
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1
+
 # Start the application
 CMD ["node", "server.js"]
 ```
 
-### `.dockerignore`
+The example apps in [`examples/python`](examples/python) show the same ideas step by step: `1_base_image` → `2_multi_stage` → `3_production`.
 
-Lists files that are **not** sent to Docker when building, so they cannot end up in the image. Keep it next to the Dockerfile and use it for dependencies, build output, local configuration and secrets:
+### Containers
 
-```text
-node_modules/
-dist/
-.env
-.git/
+#### `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`
+
+Creates and starts a new container from an image. If the image is not on your machine, it is pulled first.
+
+| Option | Meaning | Example |
+| --- | --- | --- |
+| `-d` | Run in the background (detached) | `docker run -d nginx` |
+| `-p HOST:CONTAINER` | Publish a container port on your machine | `docker run -p 8080:80 nginx` |
+| `--name` | Give the container a name | `docker run --name web nginx` |
+| `-e KEY=value` | Set an environment variable | `docker run -e POSTGRES_PASSWORD=secret postgres` |
+| `--env-file` | Read environment variables from a file | `docker run --env-file .env my_image` |
+| `-v VOLUME:PATH` | Mount a named volume | `docker run -v app-data:/app/data my_image` |
+| `-v ./DIR:PATH` | Bind-mount a folder from your machine | `docker run -v ./website:/usr/share/nginx/html nginx` |
+| `--network` | Connect to a network | `docker run --network my_network nginx` |
+| `--rm` | Remove the container when it stops | `docker run --rm alpine echo "Hello World"` |
+| `-it` | Interactive, with a terminal | `docker run -it --rm ubuntu bash` |
+| `--restart` | Restart policy: `no`, `on-failure`, `always`, `unless-stopped` | `docker run --restart unless-stopped nginx` |
+| `--platform` | Run an image for a different CPU architecture (slower, emulated) | `docker run --platform linux/amd64 my_image` |
+| `--memory`, `--cpus` | Limit memory / CPU | `docker run --memory 512m --cpus 0.5 nginx` |
+
+Options always come **before** the image name. Everything after it is passed to the container as its command.
+
+**Complete example:**
+
+```bash
+docker run -d --name web_server -p 8080:80 -v ./website:/usr/share/nginx/html --restart unless-stopped nginx
 ```
 
-### Basic Docker Commands
+#### Managing containers
 
-### `docker --version`
-
-Shows the Docker version information.
-
-### `docker info`
-
-Displays system-wide information about Docker.
-
-### `docker help`
-
-Shows help information and lists all available commands.
-
-## Container Management
-
-### `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`
-
-Creates and starts a new container from an image.
-
-**Important Options:**
-
-- `-d, --detach`: Run container in background
-
-  ```
-  docker run -d nginx
-  ```
-
-- `-p, --publish list`: Publish container's port(s) to the host
-
-  ```
-  docker run -p 8080:80 nginx  # Map port 80 in container to 8080 on host
-  docker run -p 80:80 -p 443:443 nginx  # Map multiple ports
-  ```
-
-- `-v, --volume list`: Bind mount a volume
-
-  ```
-  docker run -v /host/path:/container/path nginx  # Bind mount
-  docker run -v my_volume:/container/path nginx  # Named volume
-  ```
-
-- `--name string`: Assign a name to the container
-
-  ```
-  docker run --name my_container nginx
-  ```
-
-- `-e, --env list`: Set environment variables
-
-  ```
-  docker run -e MYSQL_ROOT_PASSWORD=secret mysql
-  docker run -e MYSQL_ROOT_PASSWORD=secret -e MYSQL_DATABASE=mydb mysql
-  ```
-
-- `--network string`: Connect container to a network
-
-  ```
-  docker run --network my_network nginx
-  ```
-
-- `--rm`: Automatically remove the container when it exits
-
-  ```
-  docker run --rm alpine echo "Hello World"
-  ```
-
-- `-it`: Interactive session with terminal
-
-  ```
-  docker run -it ubuntu bash
-  ```
-
-- `--restart string`: Restart policy (no, on-failure, always, unless-stopped)
-
-  ```
-  docker run --restart always nginx
-  ```
-
-- `--memory`: Memory limit
-
-  ```
-  docker run --memory 512m nginx
-  ```
-
-- `--cpus`: Limit CPU usage
-
-  ```
-  docker run --cpus 0.5 nginx  # Use up to 50% of one CPU
-  ```
-
-**Complete Example:**
-
-```
-docker run -d --name web_server -p 8080:80 -v ./website:/usr/share/nginx/html --restart always nginx
+```bash
+docker ps                     # running containers
+docker ps -a                  # all containers, including stopped ones
+docker stop my_container      # stop gracefully (SIGTERM, after 10 s SIGKILL)
+docker start my_container     # start a stopped container again
+docker restart my_container
+docker kill my_container      # stop immediately (SIGKILL)
+docker rm my_container        # remove a stopped container
+docker rm -f my_container     # stop and remove in one step
 ```
 
-### `docker ps`
+#### Looking inside
 
-Lists running containers.
-
-### `docker ps -a`
-
-Lists all containers (running and stopped).
-
-### `docker start CONTAINER`
-
-Starts one or more stopped containers.
-
-### `docker stop CONTAINER`
-
-Stops one or more running containers gracefully.
-
-### `docker restart CONTAINER`
-
-Restarts one or more containers.
-
-### `docker kill CONTAINER`
-
-Forces a running container to stop by sending a SIGKILL signal.
-
-### `docker rm CONTAINER`
-
-Removes one or more containers.
-
-```
-docker rm $(docker ps -aq)  # Remove all containers
+```bash
+docker logs my_container                 # everything the app wrote to stdout/stderr
+docker logs -f --tail 50 my_container    # last 50 lines, then follow new output
+docker exec -it my_container sh          # open a shell (use bash if the image has it - alpine images don't)
+docker exec my_container ls /app         # run a single command
+docker cp my_container:/app/data/users.db .   # copy a file out of a container (works the other way, too)
+docker inspect my_container              # all details as JSON
+docker inspect -f '{{.State.Health.Status}}' my_container   # just one value
+docker stats                             # live CPU and memory usage
 ```
 
-### `docker exec [OPTIONS] CONTAINER COMMAND`
+### Images and builds
 
-Runs a command in a running container.
-
-```
-docker exec -it my_container bash
-```
-
-### `docker logs CONTAINER`
-
-Fetches the logs of a container (everything the app writes to stdout/stderr).
-
-```
-docker logs -f my_container        # follow new output live
-docker logs --tail 50 my_container # only the last 50 lines
-```
-
-### `docker inspect CONTAINER|IMAGE`
-
-Returns detailed information about a container or image.
-
-## Image Management
-
-### `docker images`
-
-Lists all locally available images.
-
-### `docker pull IMAGE[:TAG]`
-
-Downloads an image from a registry.
-
-```
-docker pull nginx:latest
-```
-
-### `docker build [OPTIONS] PATH|URL`
+#### `docker build [OPTIONS] PATH`
 
 Builds an image from a Dockerfile. `PATH` is the **build context**: the files that `COPY` can see.
 
-```
+```bash
 docker build -t my_image:1.0 .                          # Dockerfile in the current directory
-docker build -t my_image:1.0 -f other.Dockerfile .      # other Dockerfile
+docker build -t my_image:1.0 -f other.Dockerfile .      # a different Dockerfile
 docker build --build-arg VITE_API_URL=/api -t web .     # set an ARG
 docker build --target test -t my_image:test .           # build only up to the stage "test"
 docker build --no-cache -t my_image:1.0 .               # ignore the layer cache
-docker buildx build --platform linux/amd64,linux/arm64 -t user/my_image:1.0 --push .   # multi-platform
+docker build --progress=plain -t my_image:1.0 .         # show the full output of every step
+docker buildx build --platform linux/amd64,linux/arm64 -t myuser/my_image:1.0 --push .   # multi-platform
 ```
 
-### `docker image history IMAGE`
+#### Working with images
 
-Shows the layers of an image, the instruction that created each one and its size. Useful for finding out what makes an image big.
+```bash
+docker image ls                       # local images (short form: docker images)
+docker pull nginx:stable-alpine       # download an image
+docker image history my_image:1.0     # layers and their sizes: what makes the image big?
+docker image inspect -f '{{.Architecture}}' my_image:1.0   # amd64 or arm64?
+docker rmi my_image:1.0               # remove an image
+```
 
-### `docker init`
+#### `docker init`
 
 Asks a few questions and generates a `Dockerfile`, `.dockerignore` and `compose.yaml` for your project. Good as a starting point that you then read and adjust.
 
-### `docker rmi IMAGE`
+### Registries
 
-Removes one or more images.
+An image name has the form `[REGISTRY/]NAMESPACE/NAME[:TAG]`. Without a registry, Docker Hub is used, and without a tag, `latest` is used.
 
-### `docker tag SOURCE_IMAGE[:TAG] TARGET_IMAGE[:TAG]`
+```bash
+docker login                                     # Docker Hub
+docker login ghcr.io -u myuser                   # GitHub Container Registry, password: a personal access token
 
-Creates a tag TARGET_IMAGE that refers to SOURCE_IMAGE. The name decides where `docker push` sends the image:
+docker tag my_image:1.0 myuser/my_image:1.0              # name for Docker Hub
+docker tag my_image:1.0 ghcr.io/myuser/my_image:1.0      # name for GHCR (lowercase!)
+docker push ghcr.io/myuser/my_image:1.0
 
-```
-docker tag my_image:1.0 myuser/my_image:1.0              # Docker Hub
-docker tag my_image:1.0 ghcr.io/myuser/my_image:1.0      # GitHub Container Registry (lowercase!)
-```
-
-### `docker login [REGISTRY]`
-
-Logs in to a registry (Docker Hub if no registry is given).
-
-```
-docker login
-docker login ghcr.io -u myuser    # password: a GitHub personal access token
+docker buildx imagetools inspect ghcr.io/myuser/my_image:1.0   # digest and platforms of an image in the registry
+docker pull ghcr.io/myuser/my_image@sha256:...                 # pull exactly one version, by digest
 ```
 
-### `docker push IMAGE[:TAG]`
+### Networks
 
-Pushes an image to a registry.
+Containers on the same **user-defined** network reach each other by container name (e.g. `http://backend:8000`). On the default `bridge` network this does not work.
 
-## Network Commands
-
-### `docker network ls`
-
-Lists all networks.
-
-### `docker network create [OPTIONS] NETWORK`
-
-Creates a new network.
-
-```
+```bash
 docker network create my_network
+docker run -d --name backend --network my_network my_backend
+docker network ls
+docker network inspect my_network               # which containers are connected?
+docker network connect my_network my_container  # add a running container
+docker network disconnect my_network my_container
+docker network rm my_network
 ```
 
-Containers on the same **user-defined** network can reach each other by container name (e.g. `http://backend:8000`). On the default `bridge` network this does not work.
+`localhost` inside a container means **that container itself**, not your machine and not other containers.
 
-### `docker network connect NETWORK CONTAINER`
+### Volumes
 
-Connects a container to a network.
-
-### `docker network disconnect NETWORK CONTAINER`
-
-Disconnects a container from a network.
-
-## Volume Commands
-
-### `docker volume ls`
-
-Lists all volumes.
-
-### `docker volume create [OPTIONS] [VOLUME]`
-
-Creates a new volume.
-
-### `docker volume inspect VOLUME`
-
-Displays detailed information on one or more volumes.
-
-### `docker volume rm VOLUME`
-
-Removes one or more volumes.
-
-### Named volumes vs. bind mounts
-
-```
-docker run -v app-data:/app/data my_image        # named volume: managed by Docker, survives "docker rm"
-docker run -v ./data:/app/data my_image          # bind mount: a folder on your machine, good for development
+```bash
+docker volume create app-data
+docker volume ls
+docker volume inspect app-data      # where is the data stored?
+docker volume rm app-data           # deletes the data!
 ```
 
-## Docker Compose
+| | Named volume | Bind mount |
+| --- | --- | --- |
+| Syntax | `-v app-data:/app/data` | `-v ./data:/app/data` |
+| Managed by | Docker | You (a normal folder) |
+| Good for | Databases and other data in production | Development: editing code or looking at files from your machine |
+| Initial content | Copied from the image if the volume is new and empty | Your folder hides whatever the image had at that path |
 
-### `docker compose up [OPTIONS]`
+Both survive `docker rm`. Only `docker volume rm` (or `docker compose down -v`) deletes a named volume.
 
-Creates and starts the containers defined in `docker-compose.yml` / `compose.yaml`. Compose also creates a network for the project, so services reach each other by **service name**.
+### Docker Compose
 
-```
-docker compose up -d           # start in the background
-docker compose up -d --build   # rebuild images first (needed after code changes!)
-```
+Compose describes several containers in one file (`compose.yaml` or `docker-compose.yml`). It creates a network for the project, so services reach each other by **service name**.
 
-### `docker compose build [SERVICE...]`
+```yaml
+services:
+  backend:
+    build: ./backend                 # build from ./backend/Dockerfile
+    image: myuser/backend:1.0        # name of the built image
+    environment:
+      DB_PATH: /app/data/users.db
+    volumes:
+      - backend-data:/app/data       # named volume, declared below
+    healthcheck:                     # optional if the Dockerfile has a HEALTHCHECK
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
 
-Builds (or rebuilds) the images of the services.
+  frontend:
+    build: ./frontend
+    ports:
+      - "80:80"                      # HOST:CONTAINER
+    depends_on:
+      backend:
+        condition: service_healthy   # wait until the backend is healthy, not just started
 
-### `docker compose down [OPTIONS]`
-
-Stops and removes the containers and networks created by `up`. **Volumes and images are kept** unless you ask for them to be removed:
-
-```
-docker compose down -v            # also remove named volumes (deletes your data!)
-docker compose down --rmi local   # also remove images that were built by compose
-```
-
-### `docker compose exec SERVICE COMMAND`
-
-Runs a command in a running service container.
-
-```
-docker compose exec backend sh
-```
-
-### `docker compose logs [OPTIONS] [SERVICE...]`
-
-Views output from containers (`-f` to follow).
-
-### `docker compose config`
-
-Shows the final configuration after variables like `${TAG:-latest}` have been filled in. Good for finding mistakes in the YAML.
-
-### `docker compose ps [OPTIONS] [SERVICE...]`
-
-Lists containers from the compose project.
-
-## System Commands
-
-### `docker system df`
-
-Shows Docker disk usage.
-
-### `docker system prune`
-
-Removes stopped containers, unused networks, dangling (untagged) images and the build cache. By default it does **not** remove tagged images or volumes.
-
-```
-docker system prune -a            # also remove all images not used by a container
-docker system prune -a --volumes  # ... and unused volumes (deletes data!)
+volumes:
+  backend-data:
 ```
 
-### `docker stats [CONTAINER...]`
+A complete, working example is [`examples/docker-compose.yml`](examples/docker-compose.yml).
 
-Displays a live stream of container resource usage statistics.
+```bash
+docker compose up -d                # create and start everything in the background
+docker compose up -d --build        # rebuild images first (needed after code changes!)
+docker compose ps                   # status of the services
+docker compose logs -f backend      # follow the logs of one service
+docker compose exec backend sh      # shell in a running service
+docker compose stop                 # stop the containers, but keep them
+docker compose down                 # stop and remove containers and the network (volumes stay)
+docker compose down -v              # ... and remove the named volumes (deletes your data!)
+docker compose build                # only build the images
+docker compose push                 # push the images to the names given under "image:"
+docker compose config               # show the final config after ${VARIABLES} are filled in
+```
 
+Compose reads variables like `${TAG:-latest}` from your shell or from a `.env` file next to the Compose file.
+
+### Cleaning up
+
+```bash
+docker system df                    # how much space do images, containers, volumes and cache use?
+docker container prune              # remove all stopped containers
+docker image prune                  # remove dangling (untagged) images
+docker image prune -a               # remove all images not used by any container
+docker volume prune                 # remove unused anonymous volumes (add -a for named ones, too: deletes data!)
+docker builder prune                # remove the build cache
+docker system prune                 # stopped containers, unused networks, dangling images, build cache
+docker system prune -a --volumes    # everything unused, including images and volumes (deletes data!)
 ```
-docker stats
-```
+
+### Troubleshooting
+
+| Problem | Likely cause and fix |
+| --- | --- |
+| `Cannot connect to the Docker daemon` | Docker Desktop / the Docker service is not running. Start it and check with `docker version`. |
+| `port is already allocated` / `address already in use` | Another container or program uses the host port. Find it with `docker ps`, or choose another host port: `-p 8081:80`. |
+| Container stops right after `docker run` | The main process ended or crashed. Look at `docker logs my_container`. |
+| `Conflict. The container name "/web" is already in use` | A container with that name still exists, maybe stopped. `docker rm -f web`. |
+| Code changes don't show up | The image is not rebuilt automatically. `docker build ...` and start a new container, or `docker compose up -d --build`. |
+| Containers can't reach each other by name | They are not on the same user-defined network. Use `--network`, or Compose. Don't use `localhost` between containers. |
+| App in the container is not reachable from the browser | Port not published (`-p`), or the app only listens on `127.0.0.1` inside the container. It must listen on `0.0.0.0`. |
+| `exec format error` / `no matching manifest for linux/amd64` | The image was built for another CPU architecture (e.g. on an Apple Silicon Mac). Build with `--platform linux/amd64,linux/arm64`. |
+| `permission denied` when writing to a volume | The container runs as a non-root user that doesn't own the directory. Create it with `chown` in the Dockerfile, or fix the folder's owner for bind mounts. |
+| `exec: "bash": executable file not found` | The image has no bash (e.g. alpine). Use `sh`. |
+| Disk is full | `docker system df`, then the commands under [Cleaning up](#cleaning-up). |
