@@ -12,16 +12,13 @@ import {
   CardContent,
 } from '@/components/ui/card'
 import type { User } from '@/types/models'
-import {
-  FormLabel,
-  FormItem,
-  FormControl,
-  FormField,
-} from '@/components/ui/form'
+import { FormLabel, FormItem, FormControl, FormField } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { apiFetch, errorText } from '@/lib/api'
 
 const createdUser = ref<User | null>(null)
+const errorMessage = ref<string | null>(null)
 
 const createUserSchema = toTypedSchema(
   z.object({
@@ -35,22 +32,15 @@ const form = useForm({
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
+  errorMessage.value = null
+  createdUser.value = null
   try {
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/users`, {
+    createdUser.value = await apiFetch<User>('/users', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
       body: JSON.stringify(values),
     })
-
-    if (!response.ok) {
-      throw new Error('Failed to create user')
-    }
-
-    createdUser.value = await response.json()
   } catch (error) {
-    console.error('Error creating user:', error)
+    errorMessage.value = errorText(error)
   }
 })
 </script>
@@ -88,6 +78,7 @@ const onSubmit = form.handleSubmit(async (values) => {
       <p v-if="createdUser" class="mt-4 text-green-600">
         User created: {{ createdUser.name }} ({{ createdUser.email }})
       </p>
+      <p v-if="errorMessage" class="mt-4 text-red-600">Error: {{ errorMessage }}</p>
     </CardFooter>
   </Card>
 </template>

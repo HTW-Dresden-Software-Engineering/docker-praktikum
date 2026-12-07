@@ -15,6 +15,7 @@ import type { User } from '@/types/models'
 import { FormLabel, FormItem, FormControl, FormField, FormMessage } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { apiFetch, errorText } from '@/lib/api'
 
 const patchedUser = ref<User | null>(null)
 const userId = ref<string>('')
@@ -41,16 +42,7 @@ const findUser = async () => {
   }
 
   try {
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/users/${userId.value}`)
-
-    if (!response.ok) {
-      userFound.value = false
-      currentUser.value = null
-      errorMessage.value = 'User not found'
-      return
-    }
-
-    currentUser.value = await response.json()
+    currentUser.value = await apiFetch<User>(`/users/${userId.value}`)
     userFound.value = true
     errorMessage.value = null
 
@@ -59,9 +51,8 @@ const findUser = async () => {
     form.setFieldValue('name', currentUser.value?.name ?? '')
     form.setFieldValue('email', currentUser.value?.email ?? '')
   } catch (error) {
-    console.error('Error finding user:', error)
     userFound.value = false
-    errorMessage.value = 'Error finding user'
+    errorMessage.value = errorText(error)
     currentUser.value = null
   }
 }
@@ -69,23 +60,13 @@ const findUser = async () => {
 const onSubmit = form.handleSubmit(async (values) => {
   try {
     const { id, ...updateData } = values
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/users/${id}`, {
+    patchedUser.value = await apiFetch<User>(`/users/${id}`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
       body: JSON.stringify(updateData),
     })
-
-    if (!response.ok) {
-      throw new Error('Failed to update user')
-    }
-
-    patchedUser.value = await response.json()
     errorMessage.value = null
   } catch (error) {
-    console.error('Error updating user:', error)
-    errorMessage.value = 'Failed to update user'
+    errorMessage.value = errorText(error)
   }
 })
 </script>
