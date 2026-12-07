@@ -1,0 +1,2 @@
+# Local Compose variables (IMAGE_PREFIX, TAG, ...) - see docker-compose.yml
+.env

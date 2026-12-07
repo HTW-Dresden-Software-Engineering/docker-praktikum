@@ -1,13 +1,19 @@
-import pytest
-from fastapi.testclient import TestClient
-from main import app, users
+import os
+import tempfile
+
+# Use a fresh, throwaway database for every test run.
+# This must be set BEFORE main is imported, because main creates the database on import.
+os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
+
+from fastapi.testclient import TestClient  # noqa: E402
+from main import app  # noqa: E402
 
 client = TestClient(app)
 
 def test_get_all_users():
     response = client.get("/users")
     assert response.status_code == 200
-    assert len(response.json()) == len(users)
+    assert len(response.json()) == 2
     assert response.json()[0]["name"] == "Alice"
     assert response.json()[1]["name"] == "Bob"
 
@@ -79,6 +85,19 @@ def test_delete_user():
     # Verify the user is gone
     get_response_after = client.get("/users/1")
     assert get_response_after.status_code == 404
+
+def test_health():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+def test_cors_allows_dev_server():
+    response = client.get("/users", headers={"Origin": "http://localhost:5173"})
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+def test_cors_blocks_unknown_origin():
+    response = client.get("/users", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in response.headers
 
 def test_delete_user_not_found():
     response = client.delete("/users/999")

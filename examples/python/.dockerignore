@@ -1,6 +1,10 @@
+# Keep the build context small and free of local-only files.
+# Everything listed here is never sent to the Docker daemon.
 .gitignore
+*.Dockerfile
 venv/
+.venv/
 __pycache__/
-__pytest_cache/
-unit_tests.py
-1_base_image.Dockerfile
+.pytest_cache/
+# Local database - the container must start with its own data, not yours
+data/

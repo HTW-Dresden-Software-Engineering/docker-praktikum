@@ -1,0 +1,6 @@
+# Direct dependencies of the app. Edit THIS file, then regenerate the lock files:
+#   uv pip compile requirements.in -o requirements.txt --python-version 3.15
+#   uv pip compile requirements-dev.in -o requirements-dev.txt --python-version 3.15
+# (or with pip-tools: pip-compile requirements.in)
+fastapi==0.165.0
+uvicorn==0.55.0

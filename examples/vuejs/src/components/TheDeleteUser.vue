@@ -14,6 +14,7 @@ import {
 import { FormLabel, FormItem, FormControl, FormField } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { apiFetch, errorText } from '@/lib/api'
 
 const deletedUserId = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
@@ -33,23 +34,14 @@ const onSubmit = form.handleSubmit(async (values) => {
   try {
     isDeleting.value = true
     errorMessage.value = null
+    deletedUserId.value = null
 
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/users/${values.id}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    })
-
-    if (!response.ok) {
-      throw new Error(`Failed to delete user: ${response.statusText}`)
-    }
+    await apiFetch(`/users/${values.id}`, { method: 'DELETE' })
 
     deletedUserId.value = values.id
     form.resetForm()
   } catch (error) {
-    console.error('Error deleting user:', error)
-    errorMessage.value = error instanceof Error ? error.message : 'Failed to delete user'
+    errorMessage.value = errorText(error)
   } finally {
     isDeleting.value = false
   }
@@ -77,7 +69,12 @@ const onSubmit = form.handleSubmit(async (values) => {
       </CardContent>
     </form>
     <CardFooter class="flex justify-between">
-      <Button type="submit" class="bg-red-600 hover:bg-red-700" :disabled="isDeleting" @click="onSubmit">
+      <Button
+        type="submit"
+        class="bg-red-600 hover:bg-red-700"
+        :disabled="isDeleting"
+        @click="onSubmit"
+      >
         {{ isDeleting ? 'Deleting...' : 'Delete User' }}
       </Button>
       <p v-if="deletedUserId" class="text-green-600">

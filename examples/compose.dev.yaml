@@ -1,0 +1,66 @@
+# Development setup: edit the code on your machine, and the running
+# containers pick up the changes automatically.
+#
+#   docker compose -f compose.dev.yaml watch      # build, start and watch for changes
+#   docker compose -f compose.dev.yaml down       # stop
+#
+# Frontend: http://localhost:5173 (Vite dev server with hot reload)
+# Backend:  http://localhost:8000 (uvicorn --reload)
+#
+# Compare with docker-compose.yml: here the images are built only up to a
+# development stage (target), and "develop: watch" keeps the code in sync.
+
+# Own project name, so the dev containers and volumes don't mix with the
+# production setup from docker-compose.yml.
+name: docker-praktikum-dev
+
+services:
+  backend:
+    build:
+      context: ./python
+      dockerfile: 3_production.Dockerfile
+      # Stage "base": dependencies + code, without the production extras
+      target: base
+    # Override the CMD: restart the server whenever a .py file changes
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    environment:
+      # The dev frontend runs on another origin, so the browser needs CORS
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend-dev-data:/app/data
+    develop:
+      watch:
+        # Copy changed files into the running container (no rebuild)
+        - action: sync
+          path: ./python/main.py
+          target: /app/main.py
+        # Dependencies changed: rebuild the image and replace the container
+        - action: rebuild
+          path: ./python/requirements.txt
+
+  frontend:
+    build:
+      context: ./vuejs
+      dockerfile: 1_base_image.Dockerfile
+      target: dev
+    environment:
+      # The dev server reads this when it STARTS (unlike the production build)
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    develop:
+      watch:
+        - action: sync
+          path: ./vuejs/src
+          target: /app/src
+        - action: rebuild
+          path: ./vuejs/package.json
+        - action: rebuild
+          path: ./vuejs/pnpm-lock.yaml
+
+volumes:
+  backend-dev-data:

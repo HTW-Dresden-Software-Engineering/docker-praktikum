@@ -74,16 +74,22 @@ pnpm format
 
 ## Docker Integration
 
-The frontend is containerized using Docker with a multi-stage build approach:
+The frontend is containerized with a multi-stage build (`1_base_image.Dockerfile`):
 
-1. **Build stage**: Uses Node.js to compile and build the Vue application
-2. **Production stage**: Uses Nginx to serve the static files
+1. **`deps`**: Node.js + pnpm install the exact versions from `pnpm-lock.yaml`
+2. **`dev`**: Vite dev server with hot reload, used by `../compose.dev.yaml` (skipped in normal builds)
+3. **`build-stage`**: builds the app into static files
+4. **`production-stage`**: nginx serves the static files and forwards `/api/` requests to the backend
 
-The Docker configuration automatically proxies API requests to the backend service.
+```bash
+docker build -t frontend-example -f 1_base_image.Dockerfile .
+docker run -d -p 8080:80 --network <network-with-a-container-named-backend> frontend-example
+```
 
-### Environment Variables
+### Configuration
 
-- `VITE_API_URL`: URL path for API requests (default: `/api/`)
+- `VITE_API_URL`: base URL the browser uses for API calls. **Build time**: set with `--build-arg`, default `/api`. For `pnpm dev` it comes from `.env` (`http://localhost:8000`). `.env` is excluded from the image by `.dockerignore`.
+- `BACKEND_URL`: where nginx forwards `/api/` requests. **Runtime**: set with `docker run -e`, default `http://backend:8000`.
 
 ### Configuration Files
 
@@ -98,14 +104,14 @@ The Docker configuration automatically proxies API requests to the backend servi
 
 #### Code Quality
 
-- **`.eslintrc.js`**: ESLint rules and configurations for code linting
+- **`eslint.config.ts`**: ESLint rules and configurations for code linting
 - **`.prettierrc.json`**: Code formatting standards
 - **`.editorconfig`**: Editor settings for consistent coding styles across IDEs
 
 #### Docker and Deployment
 
 - **`1_base_image.Dockerfile`**: Multi-stage Docker configuration for building and deploying the application
-- **`nginx.conf`**: Nginx server configuration for production deployment
+- **`nginx.conf.template`**: nginx configuration; `${BACKEND_URL}` is filled in when the container starts
 - **`.dockerignore`**: Files to exclude from Docker build context
 
 #### Version Control
@@ -132,10 +138,11 @@ vuejs/
 ├── index.html         # HTML entry point
 ├── vite.config.ts     # Vite configuration
 ├── tsconfig.json      # TypeScript configuration
-├── .eslintrc.js       # ESLint configuration
+├── eslint.config.ts   # ESLint configuration
+├── nginx.conf.template      # nginx configuration (template)
 └── 1_base_image.Dockerfile  # Docker configuration
 ```
 
 ## API Integration
 
-The frontend communicates with the backend API to perform CRUD operations. The API base URL is configured through the `VITE_API_URL` environment variable, which is set during the Docker build process.
+The frontend communicates with the backend API to perform CRUD operations. The API base URL is configured through the `VITE_API_URL` environment variable. Vite writes it into the bundle when the app is built, so it cannot be changed without rebuilding.

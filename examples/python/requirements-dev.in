@@ -1,0 +1,6 @@
+# Tools needed to TEST the app. "-c requirements.txt" makes sure the app's
+# dependencies get exactly the same versions as in production.
+-c requirements.txt
+-r requirements.in
+pytest==9.2.0
+httpx2==2.17.0

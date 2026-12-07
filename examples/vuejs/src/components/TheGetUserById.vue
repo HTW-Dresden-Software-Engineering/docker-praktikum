@@ -11,23 +11,21 @@ import {
 import { Button } from '@/components/ui/button'
 import type { User } from '@/types/models'
 import { Input } from '@/components/ui/input'
+import { apiFetch, errorText } from '@/lib/api'
 
 const userId = ref<number | undefined>()
 const foundUser = ref<User | null>(null)
+const errorMessage = ref<string | null>(null)
 
 const getUserById = async () => {
   if (!userId.value) return
 
+  errorMessage.value = null
+  foundUser.value = null
   try {
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/users/${userId.value}`)
-    if (!response.ok) {
-      throw new Error('User not found')
-    }
-    const user: User = await response.json()
-    foundUser.value = user
+    foundUser.value = await apiFetch<User>(`/users/${userId.value}`)
   } catch (error) {
-    console.error('Error fetching user:', error)
-    alert('Error fetching user. Please check the console for details.')
+    errorMessage.value = errorText(error)
   }
 }
 </script>
@@ -39,18 +37,14 @@ const getUserById = async () => {
     </CardHeader>
     <CardContent>
       <div class="grid grid-cols-2 gap-4">
-        <Input
-          v-model="userId"
-          type="number"
-          placeholder="Enter User ID"
-          class="h-fit"
-        />
+        <Input v-model="userId" type="number" placeholder="Enter User ID" class="h-fit" />
         <div v-if="foundUser" class="p-4 bg-gray-100 rounded-md">
           <h3 class="text-lg font-semibold">User Details:</h3>
           <p><strong>ID:</strong> {{ foundUser.id }}</p>
           <p><strong>Name:</strong> {{ foundUser.name }}</p>
           <p><strong>Email:</strong> {{ foundUser.email }}</p>
         </div>
+        <p v-if="errorMessage" class="text-red-600">Error: {{ errorMessage }}</p>
       </div>
     </CardContent>
     <CardFooter>
