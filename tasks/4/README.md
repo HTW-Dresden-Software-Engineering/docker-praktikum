@@ -54,7 +54,7 @@ docker ps          # watch the STATUS column for a few seconds
 `examples/vuejs/1_base_image.Dockerfile` is also multi-stage.
 
 - Compare the size of the final image with the size of the `build-stage` (`docker build --target build-stage -t frontend:build ...`). What makes up the difference?
-- **Extra:** Make the frontend run as a non-root user. Hint: the image [`nginxinc/nginx-unprivileged`](https://hub.docker.com/r/nginxinc/nginx-unprivileged) runs as a normal user and therefore listens on port 8080, because ports below 1024 need root. What do you have to adjust in the Dockerfile, the nginx template and `docker run -p`?
+- **Extra:** Make the frontend run as a non-root user. Hint: the image [`nginx/nginx-unprivileged`](https://hub.docker.com/r/nginx/nginx-unprivileged) runs as a normal user and therefore listens on port 8080, because ports below 1024 need root. What do you have to adjust in the Dockerfile, the nginx template and `docker run -p`?
 
 ### 5. Scan for vulnerabilities
 
