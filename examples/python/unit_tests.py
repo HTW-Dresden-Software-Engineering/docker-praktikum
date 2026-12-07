@@ -91,6 +91,14 @@ def test_health():
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
+def test_cors_allows_dev_server():
+    response = client.get("/users", headers={"Origin": "http://localhost:5173"})
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+def test_cors_blocks_unknown_origin():
+    response = client.get("/users", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in response.headers
+
 def test_delete_user_not_found():
     response = client.delete("/users/999")
     assert response.status_code == 404

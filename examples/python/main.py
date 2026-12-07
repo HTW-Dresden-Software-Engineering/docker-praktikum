@@ -5,15 +5,26 @@ from typing import Dict, List, Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 app = FastAPI(title="Users API", version="1.0")
 
+# CORS: which websites (origins) may call this API from the browser.
+# Only needed when the frontend runs on a different origin, e.g. the Vite dev
+# server on http://localhost:5173. Behind the nginx proxy (docker compose) the
+# frontend and the API share one origin, so no CORS is needed there.
+# Runtime configuration: comma-separated list, e.g.
+#   docker run -e CORS_ORIGINS="http://localhost:5173,https://example.com" ...
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Or specify your frontend URL
-    allow_credentials=True,
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

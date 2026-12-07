@@ -3,6 +3,7 @@
 #   - a non-root user
 #   - a dedicated data directory for the SQLite database (mount a volume here!)
 #   - a HEALTHCHECK
+#   - LABELs with metadata about the image
 #   - Python settings that suit containers
 
 FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS base
@@ -22,6 +23,19 @@ COPY unit_tests.py .
 RUN python -m pytest -q unit_tests.py
 
 FROM base AS runtime
+
+# Metadata (see "docker image inspect"). GitHub uses ...source to link a
+# package in ghcr.io to its repository - change it to your own fork.
+LABEL org.opencontainers.image.title="fastapi-example" \
+      org.opencontainers.image.description="FastAPI backend of the Docker practical course example app" \
+      org.opencontainers.image.source="https://github.com/HTW-Dresden-Software-Engineering/docker-praktikum"
+
+# pip is only needed to INSTALL packages. Remove it from the final image: it is
+# one tool less for an attacker, and vulnerability scanners report problems in
+# the libraries pip bundles (try "docker scout cves" / trivy with and without
+# this line). Note: the files still exist in the layer below, so the image does
+# not get smaller - a later layer can only hide files, never remove them.
+RUN pip uninstall --yes pip
 
 # By default containers run as root. If an attacker breaks out of the app, they
 # are root inside the container. Create an unprivileged user and switch to it.
