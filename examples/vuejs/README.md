@@ -76,12 +76,14 @@ pnpm format
 
 The frontend is containerized with a multi-stage build (`1_base_image.Dockerfile`):
 
-1. **Build stage**: Node.js + pnpm install the exact versions from `pnpm-lock.yaml` and build the app
-2. **Production stage**: nginx serves the static files and forwards `/api/` requests to the backend
+1. **`deps`**: Node.js + pnpm install the exact versions from `pnpm-lock.yaml`
+2. **`dev`**: Vite dev server with hot reload, used by `../compose.dev.yaml` (skipped in normal builds)
+3. **`build-stage`**: builds the app into static files
+4. **`production-stage`**: nginx serves the static files and forwards `/api/` requests to the backend
 
 ```bash
 docker build -t frontend-example -f 1_base_image.Dockerfile .
-docker run -d -p 80:80 --network <network-with-a-container-named-backend> frontend-example
+docker run -d -p 8080:80 --network <network-with-a-container-named-backend> frontend-example
 ```
 
 ### Configuration

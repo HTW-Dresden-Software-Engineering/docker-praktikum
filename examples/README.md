@@ -6,7 +6,7 @@ A small application with a Python FastAPI backend and a Vue.js frontend. It is a
 
 ```text
  Browser
-    │  http://localhost
+    │  http://localhost:8080
     ▼
 ┌──────────────────────────┐   /api/...    ┌──────────────────────────┐
 │ frontend (nginx, port 80)│ ────────────► │ backend (FastAPI, 8000)  │
@@ -20,20 +20,27 @@ A small application with a Python FastAPI backend and a Vue.js frontend. It is a
 
 - **Technology**: Python with FastAPI, data stored in SQLite (one file)
 - **Port**: 8000
-- **Database file**: set by the environment variable `DB_PATH` (default `data/users.db`)
+- **Configuration** (environment variables, read at runtime):
+  - `DB_PATH`: location of the database file (default `data/users.db`)
+  - `CORS_ORIGINS`: comma-separated list of other websites that may call the API from the browser (default `http://localhost:5173`, the Vite dev server)
+- **Dependencies**: `requirements.in` lists the direct dependencies. `requirements.txt` is generated from it and pins **every** package, including indirect ones, like a lockfile. The same applies to `requirements-dev.in` → `requirements-dev.txt`.
 - **Dockerfiles**, one step per file. Compare them side by side:
 
   | File | What it adds |
   | ------ | -------------- |
   | `1_base_image.Dockerfile` | The minimum: base image, install dependencies, copy code, start. Layer order chosen for caching. |
   | `2_multi_stage.Dockerfile` | Multi-stage build: a `test` stage runs the unit tests, the final image contains no test tools. |
-  | `3_production.Dockerfile` | Non-root user, data directory for a volume, `HEALTHCHECK`, container-friendly Python settings. |
+  | `3_production.Dockerfile` | Non-root user, data directory for a volume, `HEALTHCHECK`, labels, no `pip` in the final image, container-friendly Python settings. |
 
 ### Frontend (`vuejs/`)
 
 - **Technology**: Vue.js with TypeScript, built with Vite
 - **Port**: 80
-- **Dockerfile**: `1_base_image.Dockerfile`, a multi-stage build. Node.js + pnpm build the app, and only the resulting static files are copied into a small nginx image.
+- **Dockerfile**: `1_base_image.Dockerfile`, a multi-stage build:
+  - `deps`: Node.js, pnpm and the dependencies from `pnpm-lock.yaml`
+  - `dev`: Vite dev server with hot reload (only for `compose.dev.yaml`)
+  - `build-stage`: builds the app into static files
+  - `production-stage` (final): nginx serves the static files and forwards `/api/` to the backend
 - **Configuration**, at two different points in time:
 
   | Setting | When it is applied | How to change it |
@@ -49,12 +56,14 @@ A small application with a Python FastAPI backend and a Vue.js frontend. It is a
 
 ### Option A: Docker Compose (everything at once)
 
+`docker-compose.yml` is the **production-like** setup: built images, nginx, healthchecks, resource limits.
+
 ```bash
 cd examples
 docker compose up -d --build
 ```
 
-- Frontend: <http://localhost>
+- Frontend: <http://localhost:8080>
 - Backend API: <http://localhost:8000> (Swagger UI: <http://localhost:8000/docs>)
 
 ```bash
@@ -77,10 +86,22 @@ docker network create user-app
 
 # The container NAME "backend" is what nginx in the frontend looks for
 docker run -d --name backend  --network user-app -p 8000:8000 backend-example
-docker run -d --name frontend --network user-app -p 80:80     frontend-example
+docker run -d --name frontend --network user-app -p 8080:80   frontend-example
 ```
 
-If you start the frontend without the backend, or not on the same network, the page still loads but every API call fails with `502 Bad Gateway`.
+If you start the frontend without the backend, or not on the same network, the page still loads but every API call fails with `502 Bad Gateway`. The page shows an error message.
+
+### Option C: development setup with automatic reload
+
+`compose.dev.yaml` runs the Vite dev server and `uvicorn --reload`. `docker compose watch` copies your code changes into the running containers.
+
+```bash
+cd examples
+docker compose -f compose.dev.yaml watch
+```
+
+- Frontend (Vite dev server): <http://localhost:5173>
+- Backend: <http://localhost:8000>
 
 ## API endpoints
 
@@ -99,12 +120,14 @@ If you start the frontend without the backend, or not on the same network, the p
 ```bash
 cd examples/python
 python -m venv venv && source venv/bin/activate
-pip install -r requirements-dev.txt     # app + test dependencies
+pip install -r requirements-dev.txt     # app + test dependencies (all versions pinned)
 uvicorn main:app --reload --port 8000
 python -m pytest unit_tests.py           # run the tests
 ```
 
 `requirements.txt` lists only what the app needs to run. `requirements-dev.txt` adds the test tools. The production image installs only the first one.
+
+To add or update a dependency, edit `requirements.in` (or `requirements-dev.in`) and regenerate the pinned files with the commands at the top of `requirements.in`.
 
 ### Frontend
 

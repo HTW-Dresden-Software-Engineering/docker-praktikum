@@ -4,6 +4,18 @@
 # Compose automatically creates a network for this project. Every service can
 # reach the others by their SERVICE NAME - that is why the frontend can talk
 # to http://backend:8000.
+#
+# For development with automatic reload see compose.dev.yaml.
+
+# "x-" blocks are ignored by Compose itself. Together with a YAML anchor (&name)
+# they let several services share the same settings (*name).
+x-logging: &default-logging
+  # Docker keeps container logs in a JSON file by default - without a limit.
+  # Rotate them so a chatty container cannot fill up the disk.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   frontend:
@@ -22,13 +34,22 @@ services:
       # Runtime setting, read by nginx when the container starts
       BACKEND_URL: http://backend:8000
     ports:
-      - "80:80"
+      # Host port 8080 -> container port 80. Ports below 1024 on the host need
+      # extra privileges on some systems (e.g. rootless Docker on Linux).
+      - "8080:80"
     restart: unless-stopped
     depends_on:
       backend:
         # Wait until the backend's HEALTHCHECK reports "healthy",
         # not just until its container has been started.
         condition: service_healthy
+    # Upper limits for this container (check with "docker stats")
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64M
+    logging: *default-logging
 
   backend:
     build:
@@ -41,6 +62,12 @@ services:
       # Named volume: the SQLite database survives "docker compose down" and rebuilds
       - backend-data:/app/data
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    logging: *default-logging
 
 volumes:
   backend-data:
