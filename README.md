@@ -33,7 +33,7 @@ Check your installation with `docker version` and `docker compose version`.
 
 ## Basics
 
-The PDF [`basics/docker-theorie.pdf`](basics/docker-theorie.pdf) covers the theory: what containers are, how Docker works, and the most important commands.
+The slides [`basics/docker-theorie.pdf`](basics/docker-theorie.pdf) (source: [`docker-theorie.pptx`](basics/docker-theorie.pptx), German) cover the theory: what containers are, how Docker works, and every concept used in the tasks.
 
 ## Examples
 
