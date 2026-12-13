@@ -1,84 +1,230 @@
 # Praktikum Docker
 
-Repository for the Docker practical course at the University of Applied Sciences.
+Repository für das Docker-Praktikum an der Hochschule für Angewandte Wissenschaften.
 
-Start by forking this repository to your own GitHub account. Then clone your fork to your local machine to work on the tasks.
+Forken Sie dieses Repository zunächst in Ihr eigenes GitHub-Konto. Klonen Sie anschließend Ihren Fork auf Ihren Rechner, um die Aufgaben zu bearbeiten.
 
-## Table of Contents
+## Inhaltsverzeichnis
 
-- [Prerequisites](#prerequisites)
-- [Basics](#basics)
-- [Examples](#examples)
-- [Tasks](#tasks)
+- [Quickstart](#quickstart)
+- [Voraussetzungen](#voraussetzungen)
+- [Grundlagen](#grundlagen)
+- [Beispiele](#beispiele)
+- [Vorlagen](#vorlagen)
+- [Aufgaben](#aufgaben)
 - [Cheatsheet](#cheatsheet)
-  - [Concepts at a glance](#concepts-at-a-glance)
-  - [Dockerfile instructions](#dockerfile-instructions)
-  - [Containers](#containers)
-  - [Images and builds](#images-and-builds)
-  - [Image security](#image-security)
+  - [Konzepte im Überblick](#konzepte-im-überblick)
+  - [Dockerfile-Anweisungen](#dockerfile-anweisungen)
+  - [Container](#container)
+  - [Images und Builds](#images-und-builds)
+  - [Image-Sicherheit](#image-sicherheit)
   - [Registries](#registries)
-  - [Networks](#networks)
+  - [Netzwerke](#netzwerke)
   - [Volumes](#volumes)
   - [Docker Compose](#docker-compose)
-  - [Cleaning up](#cleaning-up)
-  - [Troubleshooting](#troubleshooting)
+  - [Aufräumen](#aufräumen)
+  - [Fehlerbehebung](#fehlerbehebung)
 
-## Prerequisites
+## Quickstart
 
-- [Docker Desktop](https://docs.docker.com/get-docker/) (Windows, macOS) or Docker Engine with the Compose plugin (Linux)
-- Git and a GitHub account
-- For running the examples without Docker: Python 3 and Node.js with pnpm (see [`examples/README.md`](examples/README.md))
+### Ihre Aufgabe im Praktikum
 
-Check your installation with `docker version` and `docker compose version`.
+Im Praktikum containerisieren Sie **Ihre eigene Anwendung**:
 
-## Basics
+1. Sie schreiben ein **Dockerfile** für Ihre Anwendung.
+2. Sie schreiben eine **`compose.yaml`**, die Ihre Anwendung zusammen mit allen Diensten startet, die sie benötigt, zum Beispiel eine Datenbank, Frontend / Backend Trennung oder Hilfs-Services.
+3. Sie laden Ihre Images in die **GitHub Container Registry (GHCR)** hoch, sodass andere sie ohne Ihren Code ausführen können.
 
-The slides [`basics/docker-theorie.pdf`](basics/docker-theorie.pdf) (source: [`docker-theorie.pptx`](basics/docker-theorie.pptx), German) cover the theory: what containers are, how Docker works, and every concept used in the tasks.
+Die [Aufgaben 1–7](#aufgaben) bilden einen Lernpfad und dienen als Nachschlagewerk. Sie führen anhand einer Beispielanwendung Schritt für Schritt an alle Konzepte heran, die Sie dafür benötigen. Bearbeiten Sie sie in dem Umfang, in dem Sie sie für Ihr Projekt brauchen.
 
-## Examples
+### In sechs Schritten zum Ziel
 
-The [`examples`](examples) folder contains a small user management app: a Python **FastAPI** backend and a **Vue.js** frontend, plus a `docker-compose.yml` that runs both. The tasks build on this app. See [`examples/README.md`](examples/README.md).
+**1. Installation prüfen** (siehe [Voraussetzungen](#voraussetzungen))
 
-## Tasks
+```bash
+docker version
+docker compose version
+docker run --rm hello-world
+```
 
-Each task has its own folder with a README.md that contains the learning goals, the steps and the "done when" criteria. Work through them in order, because each task builds on the previous one.
+**2. Die Beispielanwendung starten**, um zu sehen, wie das fertige Ergebnis aussieht:
 
-| # | Task | Concepts |
+```bash
+cd examples
+docker compose up -d --build
+# open http://localhost:8080
+docker compose down
+```
+
+**3. Ein eigenes Dockerfile für Ihre Anwendung schreiben**
+
+Legen Sie im Wurzelverzeichnis Ihres Projekts ein `Dockerfile` und eine `.dockerignore` an. Das Dockerfile schreiben Sie selbst, passend zu Ihrem Projekt. Orientierung bieten die [Vorlagen](templates) für häufig verwendete Frameworks. Sie zeigen jeweils den bewährten Ansatz und typische Stolpersteine:
+
+| Framework | Vorlage |
+| --- | --- |
+| FastAPI, Flask, Django | [`python-fastapi`](templates/python-fastapi), [`python-flask`](templates/python-flask), [`python-django`](templates/python-django) |
+| Express / Node.js-Backend | [`node-express`](templates/node-express) |
+| Vue.js, React, Svelte, Angular (SPA) | [`vite-spa`](templates/vite-spa) |
+| Nuxt, Next.js | [`nuxt`](templates/nuxt), [`nextjs`](templates/nextjs) |
+| Spring Boot | [`java-spring-boot`](templates/java-spring-boot) |
+
+Übernehmen Sie nur Zeilen, die Sie erklären können. Stellen, die Sie anpassen müssen, sind mit `TODO` markiert. Weitere Hilfen sind `docker init`, das einen ersten Entwurf erzeugt, und das kommentierte [Beispiel für ein vollständiges Dockerfile](#beispiel-für-ein-vollständiges-dockerfile) im Cheatsheet.
+
+```bash
+docker build -t myapp:1.0 .
+docker run --rm -p 3000:3000 myapp:1.0
+```
+
+**4. Ihre Anwendung und die Datenbank mit Compose beschreiben**
+
+Ein Ausgangspunkt für eine `compose.yaml` mit PostgreSQL als Hilfsdienst. Passen Sie Ports, Variablennamen und Image an Ihre Anwendung an. Ausschnitte für MariaDB/MySQL, MongoDB und Redis finden Sie unter [`templates/compose`](templates/compose).
+
+```yaml
+services:
+  app:
+    build: .
+    image: myapp:1.0
+    ports:
+      - "3000:3000"
+    environment:
+      DB_HOST: db                    # the service name, not localhost
+      DB_PORT: "5432"
+      DB_NAME: app
+      DB_USER: app
+      DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    depends_on:
+      db:
+        condition: service_healthy   # start only when the database accepts connections
+
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - db-data:/var/lib/postgresql  # the data survives docker compose down
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  db-data:
+
+secrets:
+  db_password:
+    file: ./db_password.txt          # keep this file out of Git!
+```
+
+Ihre Anwendung erreicht die Datenbank unter dem Hostnamen `db` und liest das Passwort aus der Datei, auf die `DB_PASSWORD_FILE` verweist. Die Datenbank veröffentlicht keinen Port, da nur Ihre Anwendung auf sie zugreifen muss.
+
+**5. Starten und prüfen**
+
+```bash
+echo "a-long-random-password" > db_password.txt
+echo "db_password.txt" >> .gitignore
+docker compose up -d --build
+docker compose ps                    # both services running, db "healthy"?
+docker compose logs -f app
+```
+
+**6. Images in die GitHub Container Registry hochladen**
+
+Die fertigen Images laden Sie in die GitHub Container Registry (`ghcr.io`) hoch. Melden Sie sich dazu mit einem Personal Access Token (Scope `write:packages`) an, tragen Sie in der `compose.yaml` Image-Namen der Form `ghcr.io/<github-user>/<image>:<tag>` ein (kleingeschrieben) und stellen Sie die Pakete auf GitHub anschließend auf *Public*. Die einzelnen Schritte beschreibt [Aufgabe 6](tasks/6/README.md).
+
+```bash
+docker login ghcr.io -u <github-user>     # password: your personal access token
+docker compose build
+docker compose push
+```
+
+Versehen Sie Ihre Images mit **OCI-Labels**. GitHub liest sie aus: `org.opencontainers.image.source` verknüpft das Paket mit Ihrem Repository, `description` und `licenses` erscheinen auf der Paketseite.
+
+```dockerfile
+LABEL org.opencontainers.image.source="https://github.com/<github-user>/<repository>" \
+      org.opencontainers.image.description="Backend of my project" \
+      org.opencontainers.image.licenses="MIT"
+```
+
+### Wo finde ich was?
+
+| Thema | Aufgabe | Cheatsheet |
 | --- | --- | --- |
-| 1 | [Get to know Docker](tasks/1/README.md) | Images vs. containers, `docker run`, ports |
-| 2 | [Run the examples with plain `docker`](tasks/2/README.md) | Build, run, logs, exec, networks and container DNS, build-time vs. runtime config |
-| 3 | [Write your own Dockerfile](tasks/3/README.md) | Dockerfile instructions, layer cache, `.dockerignore`, image size |
-| 4 | [Multi-stage builds and best practices](tasks/4/README.md) | Multi-stage builds, build targets, non-root user, healthchecks, vulnerability scanning, labels |
-| 5 | [Docker Compose and volumes](tasks/5/README.md) | Compose, named volumes vs. bind mounts, `depends_on` with healthchecks, resource limits, logging, secrets |
-| 6 | [Working with registries](tasks/6/README.md) | Tags, digests, pushing and pulling, multi-platform images |
-| 7 | [Developing with containers](tasks/7/README.md) | Dev vs. production setup, `docker compose watch`, hot reload, bind mounts for development |
+| Grundbegriffe: Image, Container, Ports | [Aufgabe 1](tasks/1/README.md), [Aufgabe 2](tasks/2/README.md) | [Konzepte im Überblick](#konzepte-im-überblick), [Container](#container) |
+| Dockerfile schreiben, Layer-Cache, `.dockerignore` | [Aufgabe 3](tasks/3/README.md) | [Dockerfile-Anweisungen](#dockerfile-anweisungen) |
+| Kleine, sichere Images: Multi-Stage, Nicht-Root, Healthcheck | [Aufgabe 4](tasks/4/README.md) | [Image-Sicherheit](#image-sicherheit) |
+| Compose, Datenbank, Volumes, Secrets | [Aufgabe 5](tasks/5/README.md) | [Docker Compose](#docker-compose), [Volumes](#volumes) |
+| Images teilen und auf anderen Rechnern ausführen | [Aufgabe 6](tasks/6/README.md) | [Registries](#registries) |
+| Entwickeln im Container mit automatischem Neuladen | [Aufgabe 7](tasks/7/README.md) | [Entwicklung mit `watch`](#entwicklung-mit-watch) |
+| Etwas funktioniert nicht | | [Fehlerbehebung](#fehlerbehebung) |
+
+Die Checklisten unter „Ihr eigenes Projekt“ in den Aufgaben 3, 4 und 5 beschreiben, was ein gutes Dockerfile und eine gute Compose-Datei ausmacht.
+
+## Voraussetzungen
+
+- [Docker Desktop](https://docs.docker.com/get-docker/) (Windows, macOS) oder Docker Engine mit dem Compose-Plugin (Linux)
+- Git und ein GitHub-Konto
+- Zum Ausführen der Beispiele ohne Docker: Python 3 und Node.js mit pnpm (siehe [`examples/README.md`](examples/README.md))
+
+Prüfen Sie Ihre Installation mit `docker version` und `docker compose version`.
+
+## Grundlagen
+
+Die Folien [`basics/docker-theorie.pdf`](basics/docker-theorie.pdf) (Quelle: [`docker-theorie.pptx`](basics/docker-theorie.pptx)) behandeln die Theorie: was Container sind, wie Docker funktioniert und alle Konzepte, die in den Aufgaben vorkommen.
+
+## Beispiele
+
+Das Verzeichnis [`examples`](examples) enthält eine kleine Benutzerverwaltung: ein Python-Backend mit **FastAPI** und ein Frontend mit **Vue.js** sowie eine `docker-compose.yml`, die beide startet. Die Aufgaben bauen auf dieser Anwendung auf. Siehe [`examples/README.md`](examples/README.md).
+
+## Vorlagen
+
+Das Verzeichnis [`templates`](templates) enthält Ausgangspunkte für Dockerfiles häufig verwendeter Frameworks (FastAPI, Flask, Django, Express, Vue.js/React, Nuxt, Next.js, Spring Boot) sowie Compose-Ausschnitte für Hilfsdienste wie PostgreSQL, MariaDB, MongoDB und Redis. Siehe [`templates/README.md`](templates/README.md).
+
+## Aufgaben
+
+Jede Aufgabe hat ein eigenes Verzeichnis mit einer README.md, die die Lernziele, die Arbeitsschritte und die Kriterien unter „Abgeschlossen wenn“ enthält. Die Aufgaben bilden einen Lernpfad und dienen als Nachschlagewerk für Ihr eigenes Projekt (siehe [Quickstart](#quickstart)). Wenn Sie neu bei Docker sind, bearbeiten Sie sie am besten in der vorgegebenen Reihenfolge, da jede Aufgabe auf der vorherigen aufbaut.
+
+| Nr. | Aufgabe | Konzepte |
+| --- | --- | --- |
+| 1 | [Docker kennenlernen](tasks/1/README.md) | Images vs. Container, `docker run`, Ports |
+| 2 | [Beispiele mit der Docker CLI `docker` allein ausführen](tasks/2/README.md) | Build, Run, Logs, Exec, Netzwerke und Container-DNS, Konfiguration zur Build-Zeit vs. zur Laufzeit |
+| 3 | [Ein eigenes Dockerfile schreiben](tasks/3/README.md) | Dockerfile-Anweisungen, Layer-Cache, `.dockerignore`, Image-Größe |
+| 4 | [Multi-Stage-Builds und Best Practices](tasks/4/README.md) | Multi-Stage-Builds, Build-Targets, Nicht-Root-Benutzer, Healthchecks, Schwachstellenscans, Labels |
+| 5 | [Docker Compose und Volumes](tasks/5/README.md) | Compose, benannte Volumes vs. Bind Mounts, `depends_on` mit Healthchecks, Ressourcenlimits, Logging, Secrets |
+| 6 | [Arbeiten mit Registries](tasks/6/README.md) | Tags, Digests, Push und Pull, Multi-Plattform-Images |
+| 7 | [Entwickeln mit Containern](tasks/7/README.md) | Entwicklungs- vs. Produktions-Setup, `docker compose watch`, Hot Reload, Bind Mounts für die Entwicklung |
 
 ## Cheatsheet
 
-The most important Docker commands and options for this course. It is not a complete reference: `docker <command> --help` and the [Docker docs](https://docs.docker.com/reference/) have all the details.
+Die wichtigsten Docker-Befehle und -Optionen für dieses Praktikum. Es handelt sich nicht um eine vollständige Referenz: Alle Details finden Sie unter `docker <command> --help` und in der [Docker-Dokumentation](https://docs.docker.com/reference/).
 
-In the examples, `my_container`, `my_image` and similar names are placeholders for your own names.
+In den Beispielen sind `my_container`, `my_image` und ähnliche Namen Platzhalter für Ihre eigenen Namen.
 
-### Concepts at a glance
+### Konzepte im Überblick
 
-| Term | Meaning |
+| Begriff | Bedeutung |
 | --- | --- |
-| **Image** | Read-only template for containers: a file system plus metadata (default command, ports, environment ...). Built from a Dockerfile. |
-| **Container** | A running (or stopped) instance of an image. Gets its own writable layer, which is **deleted together with the container**. |
-| **Layer** | Each `RUN`, `COPY` and `ADD` instruction creates a layer. Unchanged layers are taken from the **build cache** instead of being rebuilt. |
-| **Build context** | The files sent to Docker when building (the `.` in `docker build .`). `COPY` can only see these files. |
-| **Registry** | Server that stores images, e.g. Docker Hub or `ghcr.io`. |
-| **Tag** | Human-readable name for an image version, e.g. `1.0` or `latest`. It can be moved to a different image at any time. |
-| **Digest** | `sha256:...` hash of an image. It always refers to exactly the same image. |
-| **Volume** | Storage managed by Docker that lives independently of containers. Used for data that must survive. |
-| **Bind mount** | A folder from your machine mounted into a container. |
-| **Network** | Connects containers. On a user-defined network, containers reach each other by name. |
+| **Image** | Schreibgeschützte Vorlage für Container: ein Dateisystem plus Metadaten (Standardbefehl, Ports, Umgebung ...). Wird aus einem Dockerfile gebaut. |
+| **Container** | Eine laufende (oder gestoppte) Instanz eines Images. Erhält einen eigenen beschreibbaren Layer, der **zusammen mit dem Container gelöscht** wird. |
+| **Layer** | Jede `RUN`-, `COPY`- und `ADD`-Anweisung erzeugt einen Layer. Unveränderte Layer werden aus dem **Build-Cache** übernommen, statt neu gebaut zu werden. |
+| **Build-Kontext** | Die Dateien, die beim Bauen an Docker übertragen werden (der `.` in `docker build .`). `COPY` sieht nur diese Dateien. |
+| **Registry** | Server, der Images speichert, z. B. Docker Hub oder `ghcr.io`. |
+| **Tag** | Lesbarer Name für eine Image-Version, z. B. `1.0` oder `latest`. Er kann jederzeit auf ein anderes Image verschoben werden. |
+| **Digest** | `sha256:...`-Hashwert eines Images. Er verweist immer auf genau dasselbe Image. |
+| **Volume** | Von Docker verwalteter Speicher, der unabhängig von Containern existiert. Wird für Daten verwendet, die erhalten bleiben müssen. |
+| **Bind Mount** | Ein Verzeichnis Ihres Rechners, das in einen Container eingebunden wird. |
+| **Netzwerk** | Verbindet Container. In einem benutzerdefinierten Netzwerk erreichen sich Container gegenseitig über ihren Namen. |
 
-### Dockerfile instructions
+### Dockerfile-Anweisungen
 
 #### `FROM <image>[:<tag>] [AS <name>]`
 
-Sets the base image. Every Dockerfile starts with it. Use a specific tag instead of `latest`, and prefer small variants (`-slim`, `-alpine`).
+Legt das Basis-Image fest. Jedes Dockerfile beginnt damit. Verwenden Sie einen konkreten Tag statt `latest` und bevorzugen Sie kleine Varianten (`-slim`, `-alpine`).
 
 ```dockerfile
 FROM ubuntu:26.04
@@ -86,7 +232,7 @@ FROM node:26-alpine
 FROM python:3.15-slim@sha256:08a4...   # pinned by digest: always exactly the same image
 ```
 
-Each `FROM` starts a new **stage**. With `AS <name>` you can build multi-stage images: build in one stage and copy only the result into a small final stage. The final image is the last stage.
+Jedes `FROM` beginnt eine neue **Stage**. Mit `AS <name>` lassen sich Multi-Stage-Images bauen: In einer Stage wird gebaut, und nur das Ergebnis wird in eine kleine finale Stage kopiert. Das finale Image ist die letzte Stage.
 
 ```dockerfile
 FROM node:26-alpine AS build
@@ -100,7 +246,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 
 #### `RUN <command>`
 
-Runs a command while building and saves the result as a new layer.
+Führt während des Builds einen Befehl aus und speichert das Ergebnis als neuen Layer.
 
 ```dockerfile
 # update + install + clean up in ONE instruction: separate RUNs would keep the package lists in the image
@@ -112,7 +258,7 @@ RUN npm ci
 
 #### `COPY [--chown=<user>] [--from=<stage>] <src> <dest>`
 
-Copies files from the build context (or, with `--from`, from another stage) into the image.
+Kopiert Dateien aus dem Build-Kontext (oder mit `--from` aus einer anderen Stage) in das Image.
 
 ```dockerfile
 COPY package.json package-lock.json ./
@@ -122,7 +268,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 
 #### `ADD <src> <dest>`
 
-Like `COPY`, but it can also unpack local tar archives and download URLs. Prefer `COPY` unless you need one of these features, because its behaviour is easier to predict.
+Wie `COPY`, kann aber zusätzlich lokale tar-Archive entpacken und URLs herunterladen. Bevorzugen Sie `COPY`, sofern Sie keine dieser Funktionen benötigen, da sein Verhalten besser vorhersagbar ist.
 
 ```dockerfile
 ADD https://example.com/file.tar.gz /tmp/
@@ -130,7 +276,7 @@ ADD https://example.com/file.tar.gz /tmp/
 
 #### `WORKDIR <path>`
 
-Sets the working directory for the following instructions and for the running container. Creates the directory if it doesn't exist. Use it instead of `RUN cd ...`, which only lasts for that one `RUN`.
+Legt das Arbeitsverzeichnis für die folgenden Anweisungen und für den laufenden Container fest. Legt das Verzeichnis an, falls es nicht existiert. Verwenden Sie es anstelle von `RUN cd ...`, das nur für dieses eine `RUN` gilt.
 
 ```dockerfile
 WORKDIR /app
@@ -138,7 +284,7 @@ WORKDIR /app
 
 #### `ENV <key>=<value>`
 
-Sets environment variables. They are available during the following build steps **and** in the running container. They can be overridden at runtime with `docker run -e`.
+Setzt Umgebungsvariablen. Sie stehen in den folgenden Build-Schritten **und** im laufenden Container zur Verfügung. Zur Laufzeit lassen sie sich mit `docker run -e` überschreiben.
 
 ```dockerfile
 ENV NODE_ENV=production
@@ -147,7 +293,7 @@ ENV PATH="/usr/local/bin:${PATH}"
 
 #### `ARG <name>[=<default value>]`
 
-Defines a variable that exists **only while the image is being built**. Set it with `docker build --build-arg NAME=value`. It is not available in the running container unless you copy it into an `ENV`.
+Definiert eine Variable, die **nur während des Builds** existiert. Sie wird mit `docker build --build-arg NAME=value` gesetzt. Im laufenden Container steht sie nicht zur Verfügung, es sei denn, Sie übernehmen sie in ein `ENV`.
 
 ```dockerfile
 ARG VERSION=latest
@@ -155,7 +301,7 @@ ARG VITE_API_URL=/api
 ENV VITE_API_URL=${VITE_API_URL}
 ```
 
-Never pass secrets (passwords, tokens) with `ARG` or `ENV`: their values can be read from the image, for example with `docker history`. Use a secret mount instead, which is only available during that one `RUN`:
+Übergeben Sie niemals Geheimnisse (Passwörter, Tokens) mit `ARG` oder `ENV`: Ihre Werte lassen sich aus dem Image auslesen, zum Beispiel mit `docker history`. Verwenden Sie stattdessen einen Secret-Mount, der nur während dieses einen `RUN` verfügbar ist:
 
 ```dockerfile
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
@@ -167,7 +313,7 @@ docker build --secret id=npmrc,src=$HOME/.npmrc -t my_image .
 
 #### `EXPOSE <port>`
 
-Documents which port the app listens on. It does **not** publish the port: that is what `docker run -p` does.
+Dokumentiert, auf welchem Port die Anwendung lauscht. Der Port wird dadurch **nicht** veröffentlicht: Das erledigt `docker run -p`.
 
 ```dockerfile
 EXPOSE 80
@@ -176,7 +322,7 @@ EXPOSE 80/tcp 443/tcp
 
 #### `LABEL <key>=<value>`
 
-Adds metadata to the image, visible with `docker image inspect`. Use the standard [OCI keys](https://github.com/opencontainers/image-spec/blob/main/annotations.md). GitHub uses `org.opencontainers.image.source` to link an image in `ghcr.io` to its repository.
+Fügt dem Image Metadaten hinzu, die mit `docker image inspect` sichtbar sind. Verwenden Sie die standardisierten [OCI-Schlüssel](https://github.com/opencontainers/image-spec/blob/main/annotations.md). GitHub nutzt `org.opencontainers.image.source`, um ein Image in `ghcr.io` mit seinem Repository zu verknüpfen.
 
 ```dockerfile
 LABEL org.opencontainers.image.title="my-app" \
@@ -185,7 +331,7 @@ LABEL org.opencontainers.image.title="my-app" \
 
 #### `USER <username or UID>`
 
-Sets the user that runs the following `RUN` instructions and the container's `CMD`/`ENTRYPOINT`. Containers run as `root` by default, so switching to an unprivileged user is a cheap security win. The `node` images already contain a `node` user; for other images, create one with `useradd` (or `adduser` on Alpine).
+Legt den Benutzer fest, unter dem die folgenden `RUN`-Anweisungen sowie `CMD`/`ENTRYPOINT` des Containers ausgeführt werden. Container laufen standardmäßig als `root`; der Wechsel zu einem Benutzer ohne Privilegien ist daher ein mit wenig Aufwand erzielter Sicherheitsgewinn. Die `node`-Images enthalten bereits einen Benutzer `node`; bei anderen Images legen Sie einen mit `useradd` (bzw. `adduser` unter Alpine) an.
 
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home appuser
@@ -194,18 +340,18 @@ USER appuser
 
 #### `CMD ["executable", "param1", "param2"]`
 
-The default command of the container. Only the last `CMD` takes effect, and anything after the image name in `docker run IMAGE ...` replaces it.
+Der Standardbefehl des Containers. Nur das letzte `CMD` ist wirksam, und alles, was in `docker run IMAGE ...` nach dem Image-Namen folgt, ersetzt es.
 
 ```dockerfile
 CMD ["node", "server.js"]
 CMD ["nginx", "-g", "daemon off;"]
 ```
 
-Use the JSON ("exec") form `["executable", "arg"]`. The shell form `CMD node server.js` wraps the command in `/bin/sh -c`. Depending on the shell, your app may then not receive the stop signal from `docker stop` and is killed after 10 seconds instead of shutting down cleanly.
+Verwenden Sie die JSON-Form („exec form“) `["executable", "arg"]`. Die Shell-Form `CMD node server.js` führt den Befehl über `/bin/sh -c` aus. Je nach Shell erhält Ihre Anwendung dann das Stoppsignal von `docker stop` nicht und wird nach 10 Sekunden zwangsweise beendet, statt sauber herunterzufahren.
 
 #### `ENTRYPOINT ["executable", "param1"]`
 
-Makes the container behave like a fixed program. `CMD`, or the arguments after the image name in `docker run`, are appended as parameters:
+Lässt den Container wie ein festes Programm arbeiten. `CMD` bzw. die Argumente nach dem Image-Namen in `docker run` werden als Parameter angehängt:
 
 ```dockerfile
 ENTRYPOINT ["ping", "-c", "3"]
@@ -219,9 +365,9 @@ docker run my_ping example.com    # runs: ping -c 3 example.com
 
 #### `HEALTHCHECK`
 
-Tells Docker how to test whether the container still works. `docker ps` then shows `(healthy)` or `(unhealthy)`, and Compose can wait for it (`depends_on: condition: service_healthy`).
+Teilt Docker mit, wie geprüft werden kann, ob der Container noch funktioniert. `docker ps` zeigt dann `(healthy)` oder `(unhealthy)` an, und Compose kann darauf warten (`depends_on: condition: service_healthy`).
 
-The command runs **inside** the container, so the tool has to exist there. `curl` is *not* included in `-slim` or `-alpine` images:
+Der Befehl läuft **innerhalb** des Containers, das Werkzeug muss dort also vorhanden sein. In `-slim`- und `-alpine`-Images ist `curl` *nicht* enthalten:
 
 ```dockerfile
 # alpine images: busybox wget is available
@@ -232,7 +378,7 @@ HEALTHCHECK --interval=30s --timeout=3s CMD ["python", "-c", "import urllib.requ
 
 #### `VOLUME ["/data"]`
 
-Marks a directory as a mount point. If you start the container without `-v` for that path, Docker silently creates an **anonymous** volume, which is easy to lose track of. Usually it is clearer to leave `VOLUME` out and mount a named volume explicitly with `docker run -v name:/data`.
+Kennzeichnet ein Verzeichnis als Einhängepunkt. Starten Sie den Container ohne `-v` für diesen Pfad, legt Docker stillschweigend ein **anonymes** Volume an, das man leicht aus den Augen verliert. Meist ist es übersichtlicher, `VOLUME` wegzulassen und ein benanntes Volume explizit mit `docker run -v name:/data` einzubinden.
 
 ```dockerfile
 VOLUME ["/data"]
@@ -240,7 +386,7 @@ VOLUME ["/data"]
 
 #### `.dockerignore`
 
-Lists files that are **not** sent to Docker when building, so they cannot end up in the image. Put it in the root of the build context and list dependencies, build output, local configuration and secrets:
+Listet Dateien auf, die beim Bauen **nicht** an Docker übertragen werden und daher nicht ins Image gelangen können. Legen Sie die Datei im Wurzelverzeichnis des Build-Kontexts ab und führen Sie darin Abhängigkeiten, Build-Ausgaben, lokale Konfiguration und Geheimnisse auf:
 
 ```text
 node_modules/
@@ -249,7 +395,7 @@ dist/
 .git/
 ```
 
-#### Example of a complete Dockerfile
+#### Beispiel für ein vollständiges Dockerfile
 
 ```dockerfile
 FROM node:26-alpine
@@ -288,40 +434,40 @@ HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.
 CMD ["node", "server.js"]
 ```
 
-The example apps in [`examples/python`](examples/python) show the same ideas step by step: `1_base_image` → `2_multi_stage` → `3_production`.
+Die Beispielanwendungen in [`examples/python`](examples/python) zeigen dieselben Ideen Schritt für Schritt: `1_base_image` → `2_multi_stage` → `3_production`.
 
-### Containers
+### Container
 
 #### `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`
 
-Creates and starts a new container from an image. If the image is not on your machine, it is pulled first.
+Erzeugt und startet einen neuen Container aus einem Image. Ist das Image nicht auf Ihrem Rechner vorhanden, wird es zuerst heruntergeladen.
 
-| Option | Meaning | Example |
+| Option | Bedeutung | Beispiel |
 | --- | --- | --- |
-| `-d` | Run in the background (detached) | `docker run -d nginx` |
-| `-p HOST:CONTAINER` | Publish a container port on your machine | `docker run -p 8080:80 nginx` |
-| `--name` | Give the container a name | `docker run --name web nginx` |
-| `-e KEY=value` | Set an environment variable | `docker run -e POSTGRES_PASSWORD=secret postgres` |
-| `--env-file` | Read environment variables from a file | `docker run --env-file .env my_image` |
-| `-v VOLUME:PATH` | Mount a named volume | `docker run -v app-data:/app/data my_image` |
-| `-v ./DIR:PATH` | Bind-mount a folder from your machine | `docker run -v ./website:/usr/share/nginx/html nginx` |
-| `--network` | Connect to a network | `docker run --network my_network nginx` |
-| `--rm` | Remove the container when it stops | `docker run --rm alpine echo "Hello World"` |
-| `-it` | Interactive, with a terminal | `docker run -it --rm ubuntu bash` |
-| `--restart` | Restart policy: `no`, `on-failure`, `always`, `unless-stopped` | `docker run --restart unless-stopped nginx` |
-| `--platform` | Run an image for a different CPU architecture (slower, emulated) | `docker run --platform linux/amd64 my_image` |
-| `--memory`, `--cpus` | Limit memory / CPU | `docker run --memory 512m --cpus 0.5 nginx` |
-| `--read-only` | Make the container's file system read-only (writable only through volumes) | `docker run --read-only -v app-data:/app/data my_image` |
+| `-d` | Im Hintergrund ausführen (detached) | `docker run -d nginx` |
+| `-p HOST:CONTAINER` | Einen Container-Port auf Ihrem Rechner veröffentlichen | `docker run -p 8080:80 nginx` |
+| `--name` | Dem Container einen Namen geben | `docker run --name web nginx` |
+| `-e KEY=value` | Eine Umgebungsvariable setzen | `docker run -e POSTGRES_PASSWORD=secret postgres` |
+| `--env-file` | Umgebungsvariablen aus einer Datei lesen | `docker run --env-file .env my_image` |
+| `-v VOLUME:PATH` | Ein benanntes Volume einbinden | `docker run -v app-data:/app/data my_image` |
+| `-v ./DIR:PATH` | Ein Verzeichnis Ihres Rechners per Bind Mount einbinden | `docker run -v ./website:/usr/share/nginx/html nginx` |
+| `--network` | Mit einem Netzwerk verbinden | `docker run --network my_network nginx` |
+| `--rm` | Den Container nach dem Stoppen entfernen | `docker run --rm alpine echo "Hello World"` |
+| `-it` | Interaktiv, mit Terminal | `docker run -it --rm ubuntu bash` |
+| `--restart` | Neustart-Richtlinie: `no`, `on-failure`, `always`, `unless-stopped` | `docker run --restart unless-stopped nginx` |
+| `--platform` | Ein Image für eine andere CPU-Architektur ausführen (langsamer, emuliert) | `docker run --platform linux/amd64 my_image` |
+| `--memory`, `--cpus` | Arbeitsspeicher / CPU begrenzen | `docker run --memory 512m --cpus 0.5 nginx` |
+| `--read-only` | Das Dateisystem des Containers schreibgeschützt machen (beschreibbar nur über Volumes) | `docker run --read-only -v app-data:/app/data my_image` |
 
-Options always come **before** the image name. Everything after it is passed to the container as its command.
+Optionen stehen immer **vor** dem Image-Namen. Alles danach wird dem Container als Befehl übergeben.
 
-**Complete example:**
+**Vollständiges Beispiel:**
 
 ```bash
 docker run -d --name web_server -p 8080:80 -v ./website:/usr/share/nginx/html --restart unless-stopped nginx
 ```
 
-#### Managing containers
+#### Container verwalten
 
 ```bash
 docker ps                     # running containers
@@ -334,7 +480,7 @@ docker rm my_container        # remove a stopped container
 docker rm -f my_container     # stop and remove in one step
 ```
 
-#### Looking inside
+#### Einen Blick hineinwerfen
 
 ```bash
 docker logs my_container                 # everything the app wrote to stdout/stderr
@@ -347,11 +493,11 @@ docker inspect -f '{{.State.Health.Status}}' my_container   # just one value
 docker stats                             # live CPU and memory usage
 ```
 
-### Images and builds
+### Images und Builds
 
 #### `docker build [OPTIONS] PATH`
 
-Builds an image from a Dockerfile. `PATH` is the **build context**: the files that `COPY` can see.
+Baut ein Image aus einem Dockerfile. `PATH` ist der **Build-Kontext**: die Dateien, die `COPY` sehen kann.
 
 ```bash
 docker build -t my_image:1.0 .                          # Dockerfile in the current directory
@@ -363,7 +509,7 @@ docker build --progress=plain -t my_image:1.0 .         # show the full output o
 docker buildx build --platform linux/amd64,linux/arm64 -t myuser/my_image:1.0 --push .   # multi-platform
 ```
 
-#### Working with images
+#### Mit Images arbeiten
 
 ```bash
 docker image ls                       # local images (short form: docker images)
@@ -375,11 +521,11 @@ docker rmi my_image:1.0               # remove an image
 
 #### `docker init`
 
-Asks a few questions and generates a `Dockerfile`, `.dockerignore` and `compose.yaml` for your project. Good as a starting point that you then read and adjust.
+Stellt einige Fragen und erzeugt ein `Dockerfile`, eine `.dockerignore` und eine `compose.yaml` für Ihr Projekt. Gut geeignet als Ausgangspunkt, den Sie anschließend lesen und anpassen.
 
-### Image security
+### Image-Sicherheit
 
-Images contain a whole operating system plus libraries, and new vulnerabilities (CVEs) are found in them all the time. Scan your images regularly and rebuild them when the base image gets fixes.
+Images enthalten ein vollständiges Betriebssystem samt Bibliotheken, und darin werden ständig neue Schwachstellen (CVEs) entdeckt. Scannen Sie Ihre Images regelmäßig und bauen Sie sie neu, sobald das Basis-Image Korrekturen erhält.
 
 ```bash
 docker scout quickview my_image:1.0                          # overview (needs a free Docker Hub login)
@@ -393,15 +539,15 @@ docker run --rm -v "$PWD":/scan -v trivy-cache:/root/.cache aquasec/trivy:0.77.0
 docker run --rm -v trivy-cache:/root/.cache aquasec/trivy:0.77.0 image --scanners vuln python:3.15-slim
 ```
 
-`--ignore-unfixed` hides problems for which no fix exists yet, because you can't do anything about those right now. Typical fixes:
+`--ignore-unfixed` blendet Probleme aus, für die es noch keine Korrektur gibt, da Sie dagegen derzeit nichts unternehmen können. Typische Maßnahmen:
 
-- Use a newer or smaller base image (`-slim`, `-alpine`, distroless): what is not in the image cannot be vulnerable.
-- Update your own dependencies (the lockfile).
-- Remove tools that are only needed for building from the final image, for example with a multi-stage build.
+- Ein neueres oder kleineres Basis-Image verwenden (`-slim`, `-alpine`, distroless): Was nicht im Image enthalten ist, kann auch nicht verwundbar sein.
+- Die eigenen Abhängigkeiten aktualisieren (das Lockfile).
+- Werkzeuge, die nur zum Bauen benötigt werden, aus dem finalen Image entfernen, zum Beispiel mit einem Multi-Stage-Build.
 
 ### Registries
 
-An image name has the form `[REGISTRY/]NAMESPACE/NAME[:TAG]`. Without a registry, Docker Hub is used, and without a tag, `latest` is used.
+Ein Image-Name hat die Form `[REGISTRY/]NAMESPACE/NAME[:TAG]`. Ohne Angabe einer Registry wird Docker Hub verwendet, ohne Tag `latest`.
 
 ```bash
 docker login                                     # Docker Hub
@@ -415,9 +561,9 @@ docker buildx imagetools inspect ghcr.io/myuser/my_image:1.0   # digest and plat
 docker pull ghcr.io/myuser/my_image@sha256:...                 # pull exactly one version, by digest
 ```
 
-### Networks
+### Netzwerke
 
-Containers on the same **user-defined** network reach each other by container name (e.g. `http://backend:8000`). On the default `bridge` network this does not work.
+Container im selben **benutzerdefinierten** Netzwerk erreichen sich gegenseitig über den Containernamen (z. B. `http://backend:8000`). Im Standardnetzwerk `bridge` funktioniert das nicht.
 
 ```bash
 docker network create my_network
@@ -429,7 +575,7 @@ docker network disconnect my_network my_container
 docker network rm my_network
 ```
 
-`localhost` inside a container means **that container itself**, not your machine and not other containers.
+`localhost` bezeichnet innerhalb eines Containers **diesen Container selbst**, weder Ihren Rechner noch andere Container.
 
 ### Volumes
 
@@ -440,18 +586,18 @@ docker volume inspect app-data      # where is the data stored?
 docker volume rm app-data           # deletes the data!
 ```
 
-| | Named volume | Bind mount |
+| | Benanntes Volume | Bind Mount |
 | --- | --- | --- |
 | Syntax | `-v app-data:/app/data` | `-v ./data:/app/data` |
-| Managed by | Docker | You (a normal folder) |
-| Good for | Databases and other data in production | Development: editing code or looking at files from your machine |
-| Initial content | Copied from the image if the volume is new and empty | Your folder hides whatever the image had at that path |
+| Verwaltet von | Docker | Ihnen (ein normales Verzeichnis) |
+| Geeignet für | Datenbanken und andere Daten in der Produktion | Entwicklung: Code bearbeiten oder Dateien von Ihrem Rechner aus ansehen |
+| Anfangsinhalt | Wird aus dem Image kopiert, wenn das Volume neu und leer ist | Ihr Verzeichnis verdeckt, was das Image an diesem Pfad enthielt |
 
-Both survive `docker rm`. Only `docker volume rm` (or `docker compose down -v`) deletes a named volume.
+Beide überstehen `docker rm`. Nur `docker volume rm` (oder `docker compose down -v`) löscht ein benanntes Volume.
 
 ### Docker Compose
 
-Compose describes several containers in one file (`compose.yaml` or `docker-compose.yml`). It creates a network for the project, so services reach each other by **service name**.
+Compose beschreibt mehrere Container in einer Datei (`compose.yaml` oder `docker-compose.yml`). Es legt ein Netzwerk für das Projekt an, sodass sich die Dienste gegenseitig über den **Dienstnamen** erreichen.
 
 ```yaml
 services:
@@ -478,7 +624,7 @@ volumes:
   backend-data:
 ```
 
-A complete, working example is [`examples/docker-compose.yml`](examples/docker-compose.yml).
+Ein vollständiges, lauffähiges Beispiel finden Sie in [`examples/docker-compose.yml`](examples/docker-compose.yml).
 
 ```bash
 docker compose up -d                # create and start everything in the background
@@ -494,9 +640,9 @@ docker compose push                 # push the images to the names given under "
 docker compose config               # show the final config after ${VARIABLES} are filled in
 ```
 
-Compose reads variables like `${TAG:-latest}` from your shell or from a `.env` file next to the Compose file. Use `-f` to choose a different file: `docker compose -f compose.dev.yaml up`.
+Compose liest Variablen wie `${TAG:-latest}` aus Ihrer Shell oder aus einer `.env`-Datei neben der Compose-Datei. Mit `-f` wählen Sie eine andere Datei: `docker compose -f compose.dev.yaml up`.
 
-#### Resource limits and logging
+#### Ressourcenlimits und Logging
 
 ```yaml
 services:
@@ -513,11 +659,11 @@ services:
         max-file: "3"            # ... and keep at most 3 files
 ```
 
-Without these limits, one container can use all the memory of the machine, and its logs grow until the disk is full. Check the limits with `docker stats`.
+Ohne diese Limits kann ein einzelner Container den gesamten Arbeitsspeicher des Rechners belegen, und seine Logs wachsen, bis die Festplatte voll ist. Prüfen Sie die Limits mit `docker stats`.
 
 #### Secrets
 
-Don't write passwords into the Compose file or into `environment:`, where they show up in `docker inspect`. Compose mounts secrets as files under `/run/secrets/<name>`. Many official images can read their password from such a file (`..._FILE` variables):
+Schreiben Sie Passwörter weder in die Compose-Datei noch in `environment:`, wo sie in `docker inspect` sichtbar werden. Compose bindet Secrets als Dateien unter `/run/secrets/<name>` ein. Viele offizielle Images können ihr Passwort aus einer solchen Datei lesen (Variablen mit der Endung `_FILE`):
 
 ```yaml
 services:
@@ -533,9 +679,9 @@ secrets:
     file: ./db_password.txt      # keep this file out of Git!
 ```
 
-#### Development with `watch`
+#### Entwicklung mit `watch`
 
-`docker compose watch` starts the services and then copies changed files into the running containers (`sync`) or rebuilds the image (`rebuild`). You edit the code on your machine, and the app in the container reloads.
+`docker compose watch` startet die Dienste und kopiert anschließend geänderte Dateien in die laufenden Container (`sync`) oder baut das Image neu (`rebuild`). Sie bearbeiten den Code auf Ihrem Rechner, und die Anwendung im Container lädt neu.
 
 ```yaml
 services:
@@ -555,9 +701,9 @@ services:
 docker compose -f compose.dev.yaml watch
 ```
 
-A working setup for the example app is [`examples/compose.dev.yaml`](examples/compose.dev.yaml).
+Ein lauffähiges Setup für die Beispielanwendung finden Sie in [`examples/compose.dev.yaml`](examples/compose.dev.yaml).
 
-### Cleaning up
+### Aufräumen
 
 ```bash
 docker system df                    # how much space do images, containers, volumes and cache use?
@@ -570,19 +716,19 @@ docker system prune                 # stopped containers, unused networks, dangl
 docker system prune -a --volumes    # everything unused, including images and volumes (deletes data!)
 ```
 
-### Troubleshooting
+### Fehlerbehebung
 
-| Problem | Likely cause and fix |
+| Problem | Wahrscheinliche Ursache und Lösung |
 | --- | --- |
-| `Cannot connect to the Docker daemon` | Docker Desktop / the Docker service is not running. Start it and check with `docker version`. |
-| `port is already allocated` / `address already in use` | Another container or program uses the host port. Find it with `docker ps`, or choose another host port: `-p 8081:80`. |
-| Container stops right after `docker run` | The main process ended or crashed. Look at `docker logs my_container`. |
-| `Conflict. The container name "/web" is already in use` | A container with that name still exists, maybe stopped. `docker rm -f web`. |
-| Code changes don't show up | The image is not rebuilt automatically. `docker build ...` and start a new container, or `docker compose up -d --build`. |
-| Containers can't reach each other by name | They are not on the same user-defined network. Use `--network`, or Compose. Don't use `localhost` between containers. |
-| App in the container is not reachable from the browser | Port not published (`-p`), or the app only listens on `127.0.0.1` inside the container. It must listen on `0.0.0.0`. |
-| `exec format error` / `no matching manifest for linux/amd64` | The image was built for another CPU architecture (e.g. on an Apple Silicon Mac). Build with `--platform linux/amd64,linux/arm64`. |
-| `permission denied` when writing to a volume | The container runs as a non-root user that doesn't own the directory. Create it with `chown` in the Dockerfile, or fix the folder's owner for bind mounts. |
-| `exec: "bash": executable file not found` | The image has no bash (e.g. alpine). Use `sh`. |
-| Container restarts again and again, `docker inspect` shows `OOMKilled: true` | It needed more memory than its limit. Raise `--memory` / `limits.memory`, or find out why the app uses so much. |
-| Disk is full | `docker system df`, then the commands under [Cleaning up](#cleaning-up). |
+| `Cannot connect to the Docker daemon` | Docker Desktop bzw. der Docker-Dienst läuft nicht. Starten Sie ihn und prüfen Sie mit `docker version`. |
+| `port is already allocated` / `address already in use` | Ein anderer Container oder ein anderes Programm belegt den Host-Port. Finden Sie ihn mit `docker ps` oder wählen Sie einen anderen Host-Port: `-p 8081:80`. |
+| Container stoppt direkt nach `docker run` | Der Hauptprozess wurde beendet oder ist abgestürzt. Sehen Sie sich `docker logs my_container` an. |
+| `Conflict. The container name "/web" is already in use` | Ein Container mit diesem Namen existiert noch, eventuell gestoppt. `docker rm -f web`. |
+| Codeänderungen werden nicht sichtbar | Das Image wird nicht automatisch neu gebaut. `docker build ...` und einen neuen Container starten oder `docker compose up -d --build`. |
+| Container erreichen sich nicht über ihren Namen | Sie befinden sich nicht im selben benutzerdefinierten Netzwerk. Verwenden Sie `--network` oder Compose. Verwenden Sie zwischen Containern nicht `localhost`. |
+| Anwendung im Container ist im Browser nicht erreichbar | Port nicht veröffentlicht (`-p`), oder die Anwendung lauscht im Container nur auf `127.0.0.1`. Sie muss auf `0.0.0.0` lauschen. |
+| `exec format error` / `no matching manifest for linux/amd64` | Das Image wurde für eine andere CPU-Architektur gebaut (z. B. auf einem Mac mit Apple Silicon). Bauen Sie mit `--platform linux/amd64,linux/arm64`. |
+| `permission denied` beim Schreiben in ein Volume | Der Container läuft als Nicht-Root-Benutzer, dem das Verzeichnis nicht gehört. Legen Sie es im Dockerfile mit `chown` an, oder korrigieren Sie bei Bind Mounts den Eigentümer des Verzeichnisses. |
+| `exec: "bash": executable file not found` | Das Image enthält keine bash (z. B. alpine). Verwenden Sie `sh`. |
+| Container startet immer wieder neu, `docker inspect` zeigt `OOMKilled: true` | Er benötigte mehr Arbeitsspeicher als sein Limit. Erhöhen Sie `--memory` / `limits.memory` oder finden Sie heraus, warum die Anwendung so viel verbraucht. |
+| Festplatte ist voll | `docker system df`, danach die Befehle unter [Aufräumen](#aufräumen). |

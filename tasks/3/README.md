@@ -1,72 +1,72 @@
-# Task 3: Write your own Dockerfile
+# Aufgabe 3: Ein eigenes Dockerfile schreiben
 
-## Learning goals
+## Lernziele
 
-After this task you can
+Nach dieser Aufgabe können Sie
 
-- write a Dockerfile for an application of your own
-- order Dockerfile instructions so that the **layer cache** makes rebuilds fast
-- keep unwanted files out of the image with `.dockerignore`
-- find out why an image is big, and make it smaller
+- ein Dockerfile für eine eigene Anwendung schreiben
+- die Anweisungen im Dockerfile so anordnen, dass der **Layer-Cache** das erneute Bauen beschleunigt
+- unerwünschte Dateien mit `.dockerignore` aus dem Image heraushalten
+- herausfinden, warum ein Image groß ist, und es verkleinern
 
-Background reading in Docker's learning path [Build and share your own images](https://docs.docker.com/learn/paths/build-and-share-your-own-images/):
-*Write your first Dockerfile* and *How image layers and the build cache work*.
+Hintergrundlektüre im Docker-Lernpfad [Build and share your own images](https://docs.docker.com/learn/paths/build-and-share-your-own-images/):
+*Write your first Dockerfile* und *How image layers and the build cache work*.
 
-## Steps
+## Arbeitsschritte
 
-### 1. Experiment with the layer cache (example backend)
+### 1. Experimente mit dem Layer-Cache (Beispiel-Backend)
 
-Work in `examples/python`.
+Arbeiten Sie im Verzeichnis `examples/python`.
 
-1. Build the image twice in a row and compare how long it takes:
+1. Bauen Sie das Image zweimal hintereinander und vergleichen Sie die Dauer:
 
    ```bash
    docker build -t cache-test -f 1_base_image.Dockerfile .
    ```
 
-   Which steps show `CACHED` the second time?
+   Bei welchen Schritten erscheint beim zweiten Mal `CACHED`?
 
-2. Change something in `main.py` (e.g. the text in `read_root`) and build again. Which steps run again?
-3. Now copy the Dockerfile to `bad.Dockerfile` and change the order: put `COPY main.py .` **before** `RUN pip install ...`. Change `main.py` again and build with `bad.Dockerfile`. What is different, and why?
-4. Run `docker image history cache-test`. Which layer is the biggest?
+2. Ändern Sie etwas in `main.py` (z. B. den Text in `read_root`) und bauen Sie erneut. Welche Schritte werden erneut ausgeführt?
+3. Kopieren Sie nun das Dockerfile nach `bad.Dockerfile` und ändern Sie die Reihenfolge: Setzen Sie `COPY main.py .` **vor** `RUN pip install ...`. Ändern Sie `main.py` erneut und bauen Sie mit `bad.Dockerfile`. Was ist anders, und warum?
+4. Führen Sie `docker image history cache-test` aus. Welcher Layer ist der größte?
 
-### 2. Base images and image size
+### 2. Basis-Images und Image-Größe
 
-Build the backend with different base images and compare the sizes with `docker images`. Change the `FROM` line, and remove the `@sha256:...` part:
+Bauen Sie das Backend mit verschiedenen Basis-Images und vergleichen Sie die Größen mit `docker images`. Ändern Sie dazu die `FROM`-Zeile und entfernen Sie den Teil `@sha256:...`:
 
 - `python:3.15`
 - `python:3.15-slim`
 - `python:3.15-alpine`
 
-Does the app still work with every variant? What do you lose with the smaller images (try `docker run --rm -it <image> bash`)?
+Funktioniert die Anwendung mit jeder Variante? Was geht bei den kleineren Images verloren (probieren Sie `docker run --rm -it <image> bash`)?
 
 ### 3. `.dockerignore`
 
-1. Create a large dummy file in `examples/python`, e.g. `mkdir -p data && dd if=/dev/zero of=data/big.bin bs=1m count=200` (Linux: `bs=1M`).
-2. Change the Dockerfile so that it uses `COPY . .` instead of `COPY main.py .`, build it and watch the line `transferring context` in the output.
-3. Remove `data/` from `.dockerignore`, build again and compare. Then put the line back and delete the dummy file.
-4. Name three kinds of files that should **never** end up in an image.
+1. Erzeugen Sie in `examples/python` eine große Platzhalterdatei, z. B. `mkdir -p data && dd if=/dev/zero of=data/big.bin bs=1m count=200` (Linux: `bs=1M`).
+2. Ändern Sie das Dockerfile so, dass es `COPY . .` statt `COPY main.py .` verwendet, bauen Sie es und achten Sie in der Ausgabe auf die Zeile `transferring context`.
+3. Entfernen Sie `data/` aus `.dockerignore`, bauen Sie erneut und vergleichen Sie. Fügen Sie die Zeile anschließend wieder ein und löschen Sie die Platzhalterdatei.
+4. Nennen Sie drei Arten von Dateien, die **niemals** in ein Image gelangen sollten.
 
-### 4. A Dockerfile for your own project
+### 4. Ein Dockerfile für Ihr eigenes Projekt
 
-Write a Dockerfile for your own project (frontend, backend or both). You can use `docker init` to generate a first draft, but read and understand every line of it.
+Schreiben Sie ein Dockerfile für Ihr eigenes Projekt (Frontend, Backend oder beides). Sie können mit `docker init` einen ersten Entwurf erzeugen, müssen aber jede Zeile davon lesen und verstehen.
 
-Requirements:
+Anforderungen:
 
-- [ ] The image builds the application (if it needs a build step) and runs it.
-- [ ] Dependencies are installed **before** the source code is copied, so code changes don't trigger a reinstall.
-- [ ] Dependencies are installed from a lockfile (`package-lock.json` / `pnpm-lock.yaml` / pinned `requirements.txt` ...).
-- [ ] There is a `.dockerignore` that excludes at least dependencies, build output, `.git` and local config/secrets such as `.env`.
-- [ ] `EXPOSE` documents the port, and `CMD` uses the JSON form `["...", "..."]`.
-- [ ] The image is tagged with a meaningful name and version, e.g. `myapp-backend:1.0`.
+- [ ] Das Image baut die Anwendung (falls ein Build-Schritt nötig ist) und führt sie aus.
+- [ ] Abhängigkeiten werden installiert, **bevor** der Quellcode kopiert wird, sodass Codeänderungen keine Neuinstallation auslösen.
+- [ ] Abhängigkeiten werden aus einem Lockfile installiert (`package-lock.json` / `pnpm-lock.yaml` / `requirements.txt` mit festen Versionen ...).
+- [ ] Es gibt eine `.dockerignore`, die mindestens Abhängigkeiten, Build-Ausgaben, `.git` sowie lokale Konfiguration und Geheimnisse wie `.env` ausschließt.
+- [ ] `EXPOSE` dokumentiert den Port, und `CMD` verwendet die JSON-Form `["...", "..."]`.
+- [ ] Das Image trägt einen aussagekräftigen Namen und eine Version als Tag, z. B. `myapp-backend:1.0`.
 
-## Done when
+## Abgeschlossen wenn
 
-- [ ] You can explain the results of the cache experiment in step 1.
-- [ ] Your own project builds and runs with `docker build` + `docker run` and meets the requirements above.
+- [ ] Sie können die Ergebnisse des Cache-Experiments aus Schritt 1 erklären.
+- [ ] Ihr eigenes Projekt lässt sich mit `docker build` + `docker run` bauen und ausführen und erfüllt die obigen Anforderungen.
 
-## Questions
+## Fragen
 
-1. Why does the order of `COPY` and `RUN` instructions matter for build speed?
-2. Your image is 1 GB. Name three things you could check or change.
-3. The example pins its base image by digest (`python:3.15-slim@sha256:...`). What is the advantage over just `python:3.15-slim`, and what is the drawback?
+1. Warum beeinflusst die Reihenfolge der `COPY`- und `RUN`-Anweisungen die Build-Geschwindigkeit?
+2. Ihr Image ist 1 GB groß. Nennen Sie drei Dinge, die Sie prüfen oder ändern könnten.
+3. Das Beispiel legt sein Basis-Image über einen Digest fest (`python:3.15-slim@sha256:...`). Welchen Vorteil hat das gegenüber `python:3.15-slim` allein, und welchen Nachteil?

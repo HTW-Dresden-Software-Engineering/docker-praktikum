@@ -1,83 +1,83 @@
-# Task 7: Developing with containers
+# Aufgabe 7: Entwickeln mit Containern
 
-## Learning goals
+## Lernziele
 
-After this task you can
+Nach dieser Aufgabe können Sie
 
-- develop an application while it runs in containers, with automatic reload
-- explain the difference between a **development** and a **production** setup of the same app
-- use `docker compose watch` and choose between `sync` and `rebuild`
-- tell when a bind mount is a good fit for development, and when it isn't
+- eine Anwendung entwickeln, während sie in Containern läuft, mit automatischem Neuladen
+- den Unterschied zwischen einem **Entwicklungs-** und einem **Produktions-Setup** derselben Anwendung erklären
+- `docker compose watch` verwenden und zwischen `sync` und `rebuild` wählen
+- beurteilen, wann sich ein Bind Mount für die Entwicklung eignet und wann nicht
 
-## Background
+## Hintergrund
 
-Up to now, every code change meant: rebuild the image, replace the container. That is right for production, but too slow while you are programming. In development you want:
+Bisher bedeutete jede Codeänderung: Image neu bauen, Container ersetzen. Für die Produktion ist das richtig, beim Programmieren aber zu langsam. In der Entwicklung möchten Sie:
 
-- the tools of the project (Python, Node.js, pnpm ...) **in the container**, so nobody has to install them locally in the right version
-- your code changes **in the running container within a second**
-- a server that reloads automatically (`uvicorn --reload`, Vite's hot module replacement)
+- die Werkzeuge des Projekts (Python, Node.js, pnpm ...) **im Container** haben, damit niemand sie lokal in der passenden Version installieren muss
+- Ihre Codeänderungen **innerhalb einer Sekunde im laufenden Container** sehen
+- einen Server, der automatisch neu lädt (`uvicorn --reload`, Hot Module Replacement von Vite)
 
-Read the section [Development with `watch`](../../README.md#development-with-watch) in the cheatsheet.
+Lesen Sie den Abschnitt [Entwicklung mit `watch`](../../README.md#entwicklung-mit-watch) im Cheatsheet.
 
-## Steps
+## Arbeitsschritte
 
-### 1. Start the development setup
+### 1. Das Entwicklungs-Setup starten
 
 ```bash
 cd examples
-docker compose down                              # the production setup uses the same ports
+docker compose down                              # das Produktions-Setup verwendet dieselben Ports
 docker compose -f compose.dev.yaml watch
 ```
 
-Leave this terminal open. It shows the logs and every sync.
+Lassen Sie dieses Terminal geöffnet. Es zeigt die Logs und jede Synchronisation an.
 
-- Frontend (Vite dev server): <http://localhost:5173>
-- Backend (with `--reload`): <http://localhost:8000/docs>
+- Frontend (Vite-Entwicklungsserver): <http://localhost:5173>
+- Backend (mit `--reload`): <http://localhost:8000/docs>
 
-### 2. Change code while it runs
+### 2. Code im laufenden Betrieb ändern
 
-1. Change the title in `vuejs/src/App.vue`. Watch the terminal and the browser. Did you have to reload the page?
-2. Add a new endpoint in `python/main.py`, e.g. `GET /users/count`. Look at the terminal: what happens in the backend container? Test the endpoint.
-3. Add a dependency to the backend (add it to `requirements.in` and regenerate `requirements.txt`, as described in `requirements.in`). What does Compose do now, and why does a `sync` not suffice here?
+1. Ändern Sie den Titel in `vuejs/src/App.vue`. Beobachten Sie Terminal und Browser. Mussten Sie die Seite neu laden?
+2. Fügen Sie in `python/main.py` einen neuen Endpunkt hinzu, z. B. `GET /users/count`. Sehen Sie sich das Terminal an: Was passiert im Backend-Container? Testen Sie den Endpunkt.
+3. Fügen Sie dem Backend eine Abhängigkeit hinzu (tragen Sie sie in `requirements.in` ein und erzeugen Sie `requirements.txt` neu, wie in `requirements.in` beschrieben). Was macht Compose jetzt, und warum genügt hier kein `sync`?
 
-### 3. Compare development and production
+### 3. Entwicklung und Produktion vergleichen
 
-Put `examples/compose.dev.yaml` next to `examples/docker-compose.yml` and answer:
+Legen Sie `examples/compose.dev.yaml` neben `examples/docker-compose.yml` und beantworten Sie:
 
 | | `docker-compose.yml` | `compose.dev.yaml` |
 | --- | --- | --- |
-| Which Dockerfile stage is used (`target`)? | | |
-| Which process serves the frontend? | | |
-| How does the browser reach the API (URL, proxy or CORS)? | | |
-| Runs as non-root? Healthcheck? | | |
-| How do code changes get into the container? | | |
+| Welche Stage des Dockerfiles wird verwendet (`target`)? | | |
+| Welcher Prozess liefert das Frontend aus? | | |
+| Wie erreicht der Browser die API (URL, Proxy oder CORS)? | | |
+| Läuft als Nicht-Root? Healthcheck? | | |
+| Wie gelangen Codeänderungen in den Container? | | |
 
-Why does the backend in `compose.dev.yaml` need `CORS_ORIGINS`, and the production setup doesn't?
+Warum benötigt das Backend in `compose.dev.yaml` die Variable `CORS_ORIGINS`, das Produktions-Setup dagegen nicht?
 
-### 4. Bind mount instead of `watch`
+### 4. Bind Mount statt `watch`
 
-`watch` copies files *into* the container. The older alternative is a **bind mount** of the source folder.
+`watch` kopiert Dateien *in* den Container. Die ältere Alternative ist ein **Bind Mount** des Quellcodeverzeichnisses.
 
-1. Copy `compose.dev.yaml` to `compose.bind.yaml` and replace the `develop:` block of the backend with a bind mount: `./python:/app`.
-2. Start it with `docker compose -f compose.bind.yaml up`, change `main.py`, and check that the server reloads.
-3. Where does the SQLite file end up now? Why?
-4. What would go wrong if you did the same for the frontend (`./vuejs:/app`)? Hint: where are the `node_modules` of the container, and which operating system were they installed for?
+1. Kopieren Sie `compose.dev.yaml` nach `compose.bind.yaml` und ersetzen Sie den `develop:`-Block des Backends durch einen Bind Mount: `./python:/app`.
+2. Starten Sie mit `docker compose -f compose.bind.yaml up`, ändern Sie `main.py` und prüfen Sie, ob der Server neu lädt.
+3. Wo landet die SQLite-Datei jetzt? Warum?
+4. Was würde schiefgehen, wenn Sie dasselbe für das Frontend täten (`./vuejs:/app`)? Hinweis: Wo befinden sich die `node_modules` des Containers, und für welches Betriebssystem wurden sie installiert?
 
-### 5. Your own project
+### 5. Ihr eigenes Projekt
 
-- [ ] Your project has a development setup (e.g. `compose.dev.yaml`) that starts everything with one command.
-- [ ] Code changes are active within a few seconds, without a manual rebuild.
-- [ ] Changing the dependencies triggers a rebuild.
-- [ ] The production setup is unchanged: no dev servers, no reload, no source code mounts.
+- [ ] Ihr Projekt hat ein Entwicklungs-Setup (z. B. `compose.dev.yaml`), das alles mit einem einzigen Befehl startet.
+- [ ] Codeänderungen sind innerhalb weniger Sekunden wirksam, ohne manuellen Neubau.
+- [ ] Eine Änderung der Abhängigkeiten löst einen Neubau aus.
+- [ ] Das Produktions-Setup bleibt unverändert: keine Entwicklungsserver, kein automatisches Neuladen, keine eingebundenen Quellcodeverzeichnisse.
 
-## Done when
+## Abgeschlossen wenn
 
-- [ ] You can change frontend and backend code of the example and see the result without restarting anything by hand.
-- [ ] Your table from step 3 is complete.
-- [ ] Your own project has a working development setup.
+- [ ] Sie können Frontend- und Backend-Code des Beispiels ändern und das Ergebnis sehen, ohne etwas von Hand neu zu starten.
+- [ ] Ihre Tabelle aus Schritt 3 ist vollständig.
+- [ ] Ihr eigenes Projekt hat ein funktionierendes Entwicklungs-Setup.
 
-## Questions
+## Fragen
 
-1. What is the difference between the `sync` and the `rebuild` action of `docker compose watch`?
-2. Why should the production image not contain the dev server or `--reload`?
-3. Bind mount or `watch`: which one would you use for a project with a `node_modules` folder, and why?
+1. Was ist der Unterschied zwischen den Aktionen `sync` und `rebuild` von `docker compose watch`?
+2. Warum sollte das Produktions-Image weder den Entwicklungsserver noch `--reload` enthalten?
+3. Bind Mount oder `watch`: Was würden Sie für ein Projekt mit einem `node_modules`-Verzeichnis verwenden, und warum?
