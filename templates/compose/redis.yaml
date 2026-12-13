@@ -1,0 +1,23 @@
+# Sidecar service: Redis (cache, sessions, job queue)
+# Copy the blocks into your own compose.yaml and adapt names and versions.
+#
+# Your app connects to:  redis://cache:6379
+# Without "ports:", Redis is only reachable inside the Compose network,
+# so it runs without a password here. Never publish it unprotected.
+
+services:
+  cache:
+    image: redis:8-alpine
+    # --appendonly yes: write changes to disk, so the data survives a restart.
+    # Leave the volume and this option out if Redis is only a cache.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - cache-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  cache-data:

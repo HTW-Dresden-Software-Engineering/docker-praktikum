@@ -1,0 +1,33 @@
+# Sidecar service: MongoDB
+# Copy the blocks into your own compose.yaml and adapt names and versions.
+#
+# Your app connects to:  mongodb://app:<password>@db:27017/?authSource=admin
+# with the password read from /run/secrets/db_password (give your app the secret, too).
+#
+# Create the password file and keep it out of Git:
+#   echo "a-long-random-password" > db_password.txt
+#   echo "db_password.txt" >> .gitignore
+
+services:
+  db:
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: app
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - db-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  db-data:
+
+secrets:
+  db_password:
+    file: ./db_password.txt

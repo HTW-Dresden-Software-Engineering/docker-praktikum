@@ -1,0 +1,30 @@
+# TEMPLATE: when the nginx container starts, ${BACKEND_URL} is replaced with
+# the value of the environment variable and the result is written to
+# /etc/nginx/conf.d/default.conf.
+
+server {
+    listen 80;
+
+    # Docker's built-in DNS server: resolves service names such as "backend"
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Client-side routing: unknown paths return index.html, the router takes over
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Forward /api/... to the backend:  /api/users  ->  ${BACKEND_URL}/users
+    # TODO: remove the rewrite line if your backend itself expects the /api prefix
+    location /api/ {
+        set $backend ${BACKEND_URL};
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass $backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

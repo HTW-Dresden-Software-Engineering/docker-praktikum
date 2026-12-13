@@ -1,0 +1,37 @@
+# Sidecar service: MariaDB (largely compatible with MySQL)
+# Copy the blocks into your own compose.yaml and adapt names and versions.
+#
+# Your app connects to:  host "db", port 3306, database/user "app",
+# password from the file /run/secrets/db_password (give your app the secret, too).
+#
+# Create the password file and keep it out of Git:
+#   echo "a-long-random-password" > db_password.txt
+#   echo "db_password.txt" >> .gitignore
+#
+# For MySQL use image mysql:<version> with MYSQL_* variables instead,
+# and the healthcheck  ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"].
+
+services:
+  db:
+    image: mariadb:lts
+    environment:
+      MARIADB_DATABASE: app
+      MARIADB_USER: app
+      MARIADB_PASSWORD_FILE: /run/secrets/db_password
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"   # root password is generated and printed to the log once
+    secrets:
+      - db_password
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
+
+secrets:
+  db_password:
+    file: ./db_password.txt
