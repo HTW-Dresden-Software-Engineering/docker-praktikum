@@ -1,30 +1,30 @@
-# Task 5: Docker Compose and volumes
+# Aufgabe 5: Docker Compose und Volumes
 
-## Learning goals
+## Lernziele
 
-After this task you can
+Nach dieser Aufgabe können Sie
 
-- describe a multi-container application in a `docker-compose.yml`
-- explain which `docker` commands Compose runs for you
-- keep data across container restarts with **named volumes**, and use **bind mounts** for development
-- make one service wait until another is actually ready
-- limit the resources and the log size of a container
-- pass passwords to containers as **secrets** instead of environment variables
+- eine Anwendung aus mehreren Containern in einer `docker-compose.yml` beschreiben
+- erklären, welche `docker`-Befehle Compose für Sie ausführt
+- Daten mit **benannten Volumes** über Neustarts von Containern hinweg erhalten und **Bind Mounts** für die Entwicklung nutzen
+- einen Dienst warten lassen, bis ein anderer tatsächlich bereit ist
+- die Ressourcen und die Loggröße eines Containers begrenzen
+- Passwörter als **Secrets** statt als Umgebungsvariablen an Container übergeben
 
-Background reading in [Get started with Docker containers](https://docs.docker.com/learn/paths/get-started-with-docker-containers/):
-*Keep data with volumes and bind mounts* and *Run a multi-container app with Compose*.
+Hintergrundlektüre in [Get started with Docker containers](https://docs.docker.com/learn/paths/get-started-with-docker-containers/):
+*Keep data with volumes and bind mounts* und *Run a multi-container app with Compose*.
 
-## Steps
+## Arbeitsschritte
 
-### 1. Read the Compose file
+### 1. Die Compose-Datei lesen
 
-Open `examples/docker-compose.yml`. For every block, write down the `docker` command (or option) from Task 2 that it replaces: `build`, `image`, `ports`, `environment`, `volumes`, the network ...
+Öffnen Sie `examples/docker-compose.yml`. Notieren Sie für jeden Block, welchen `docker`-Befehl (oder welche Option) aus Aufgabe 2 er ersetzt: `build`, `image`, `ports`, `environment`, `volumes`, das Netzwerk ...
 
-Then run `docker compose config` and compare its output with the file. What has been filled in?
+Führen Sie anschließend `docker compose config` aus und vergleichen Sie die Ausgabe mit der Datei. Was wurde ergänzt?
 
-### 2. Start the app
+### 2. Die Anwendung starten
 
-First clean up the containers and the network from Task 2, otherwise ports 8080 and 8000 are still in use:
+Räumen Sie zuerst die Container und das Netzwerk aus Aufgabe 2 auf, da die Ports 8080 und 8000 sonst noch belegt sind:
 
 ```bash
 docker rm -f frontend backend; docker network rm user-app
@@ -34,74 +34,74 @@ docker rm -f frontend backend; docker network rm user-app
 cd examples
 docker compose up -d --build
 docker compose ps
-docker compose logs -f backend      # Ctrl+C to stop following
+docker compose logs -f backend      # Strg+C beendet die Anzeige
 ```
 
-- In which order were the containers started? Why does the frontend wait for `Healthy` (see `depends_on`)?
-- Which network did Compose create (`docker network ls`)? What are the containers called?
+- In welcher Reihenfolge wurden die Container gestartet? Warum wartet das Frontend auf `Healthy` (siehe `depends_on`)?
+- Welches Netzwerk hat Compose angelegt (`docker network ls`)? Wie heißen die Container?
 
-### 3. Data that survives
+### 3. Daten, die erhalten bleiben
 
-1. Create a few users at <http://localhost:8080>.
-2. `docker compose down` and then `docker compose up -d`. Are the users still there?
-3. Run `docker volume ls` and `docker volume inspect examples_backend-data`. Where does the data live?
-4. `docker compose down -v` and `up -d` again. What happened to the users?
-5. Compare this with step 2 of Task 2. What is the difference?
+1. Legen Sie unter <http://localhost:8080> einige Benutzer an.
+2. Führen Sie `docker compose down` und danach `docker compose up -d` aus. Sind die Benutzer noch vorhanden?
+3. Führen Sie `docker volume ls` und `docker volume inspect examples_backend-data` aus. Wo liegen die Daten?
+4. Führen Sie `docker compose down -v` und anschließend erneut `up -d` aus. Was ist mit den Benutzern passiert?
+5. Vergleichen Sie dies mit Schritt 2 aus Aufgabe 2. Worin besteht der Unterschied?
 
-### 4. Bind mount instead of a named volume
+### 4. Bind Mount statt benanntem Volume
 
-Change the backend's volume in `docker-compose.yml` from `backend-data:/app/data` to `./python/data:/app/data` and start it again.
+Ändern Sie das Volume des Backends in `docker-compose.yml` von `backend-data:/app/data` auf `./python/data:/app/data` und starten Sie die Anwendung erneut.
 
-- Now you can see the database file `examples/python/data/users.db` on your own machine.
-- On **Linux** the backend may fail with a permission error. The container runs as user `10001` (see `3_production.Dockerfile`), and your folder belongs to your own user. How could you fix that? Why does it work on Docker Desktop (Mac/Windows)?
-- When is a bind mount the better choice, and when a named volume?
+- Nun sehen Sie die Datenbankdatei `examples/python/data/users.db` auf Ihrem eigenen Rechner.
+- Unter **Linux** kann das Backend mit einem Berechtigungsfehler abbrechen. Der Container läuft als Benutzer `10001` (siehe `3_production.Dockerfile`), Ihr Verzeichnis gehört jedoch Ihrem eigenen Benutzer. Wie ließe sich das beheben? Warum funktioniert es mit Docker Desktop (Mac/Windows)?
+- Wann ist ein Bind Mount die bessere Wahl, und wann ein benanntes Volume?
 
-Undo the change afterwards.
+Machen Sie die Änderung anschließend rückgängig.
 
-### 5. Experiments
+### 5. Experimente
 
-- Change some code in the backend and run `docker compose up -d`. Is your change active? What do you have to run instead?
-- Remove `condition: service_healthy` from `depends_on` and restart with `docker compose down && docker compose up -d`. What changes?
-- Set `TAG=2.0` in a file `examples/.env` and run `docker compose build`. Which images do you get?
+- Ändern Sie Code im Backend und führen Sie `docker compose up -d` aus. Ist Ihre Änderung wirksam? Was müssen Sie stattdessen ausführen?
+- Entfernen Sie `condition: service_healthy` aus `depends_on` und starten Sie mit `docker compose down && docker compose up -d` neu. Was ändert sich?
+- Setzen Sie `TAG=2.0` in einer Datei `examples/.env` und führen Sie `docker compose build` aus. Welche Images erhalten Sie?
 
-### 6. Resource limits and logs
+### 6. Ressourcenlimits und Logs
 
-The services in `examples/docker-compose.yml` have `deploy.resources.limits` and a `logging` block. Both use the `x-logging` anchor at the top of the file.
+Die Dienste in `examples/docker-compose.yml` haben `deploy.resources.limits` und einen `logging`-Block. Beide verwenden den Anker `x-logging` am Anfang der Datei.
 
-1. Start the app and run `docker stats`. Which limits do you see?
-2. Lower the backend's memory limit to `20M` and start it again. What happens? Check `docker inspect --format '{{.State.OOMKilled}}' <container>` and `docker compose ps`. Undo the change.
-3. Where does Docker store the logs of a container, and why is `max-size` important on a server that runs for months? (`docker inspect --format '{{.LogPath}}' <container>`)
+1. Starten Sie die Anwendung und führen Sie `docker stats` aus. Welche Limits sehen Sie?
+2. Senken Sie das Speicherlimit des Backends auf `20M` und starten Sie es erneut. Was passiert? Prüfen Sie `docker inspect --format '{{.State.OOMKilled}}' <container>` und `docker compose ps`. Machen Sie die Änderung rückgängig.
+3. Wo speichert Docker die Logs eines Containers, und warum ist `max-size` auf einem Server wichtig, der monatelang läuft? (`docker inspect --format '{{.LogPath}}' <container>`)
 
 ### 7. Secrets
 
-Passwords in `environment:` end up in the Compose file (and maybe in Git) and are visible with `docker inspect`.
+Passwörter in `environment:` landen in der Compose-Datei (und womöglich in Git) und sind mit `docker inspect` sichtbar.
 
-1. Read the section [Secrets](../../README.md#secrets) in the cheatsheet.
-2. Start a PostgreSQL database with Compose. Its password must come from a **secret file** (`POSTGRES_PASSWORD_FILE`), and the data must be stored in a named volume.
-3. Run `docker inspect` on the container and look for the password. Then look inside the container: `docker compose exec db cat /run/secrets/db_password`.
-4. Make sure the password file can't be committed by accident.
+1. Lesen Sie den Abschnitt [Secrets](../../README.md#secrets) im Cheatsheet.
+2. Starten Sie mit Compose eine PostgreSQL-Datenbank. Ihr Passwort muss aus einer **Secret-Datei** stammen (`POSTGRES_PASSWORD_FILE`), und die Daten müssen in einem benannten Volume gespeichert werden.
+3. Führen Sie `docker inspect` für den Container aus und suchen Sie nach dem Passwort. Sehen Sie dann im Container nach: `docker compose exec db cat /run/secrets/db_password`.
+4. Stellen Sie sicher, dass die Passwortdatei nicht versehentlich committet werden kann.
 
-### 8. Compose for your own project
+### 8. Compose für Ihr eigenes Projekt
 
-Write a `docker-compose.yml` for your own project:
+Schreiben Sie eine `docker-compose.yml` für Ihr eigenes Projekt:
 
-- [ ] All services of your project start with a single `docker compose up -d --build`.
-- [ ] Services talk to each other by **service name**, not by `localhost` or IP addresses.
-- [ ] Persistent data (database, uploads ...) is stored in a named volume.
-- [ ] Settings that change between environments come from `environment:` / `${VARIABLES}`, not from the image.
-- [ ] If one service needs another one to be ready, use a healthcheck + `condition: service_healthy`.
-- [ ] Passwords and tokens are passed as secrets, not written into the Compose file.
-- [ ] Every service has a memory limit and log rotation.
-- [ ] **Extra:** add a real database (e.g. the official `postgres` image from step 7) with its own named volume.
+- [ ] Alle Dienste Ihres Projekts starten mit einem einzigen `docker compose up -d --build`.
+- [ ] Die Dienste kommunizieren über den **Dienstnamen** miteinander, nicht über `localhost` oder IP-Adressen.
+- [ ] Persistente Daten (Datenbank, Uploads ...) werden in einem benannten Volume gespeichert.
+- [ ] Einstellungen, die sich zwischen Umgebungen unterscheiden, kommen aus `environment:` / `${VARIABLES}` und nicht aus dem Image.
+- [ ] Wenn ein Dienst einen anderen benötigt, der bereit sein muss, verwenden Sie einen Healthcheck + `condition: service_healthy`.
+- [ ] Passwörter und Tokens werden als Secrets übergeben und nicht in die Compose-Datei geschrieben.
+- [ ] Jeder Dienst hat ein Speicherlimit und eine Log-Rotation.
+- [ ] **Zusatzaufgabe:** Ergänzen Sie eine echte Datenbank (z. B. das offizielle `postgres`-Image aus Schritt 7) mit eigenem benannten Volume.
 
-## Done when
+## Abgeschlossen wenn
 
-- [ ] You can show that the example's data survives `docker compose down` and is deleted by `docker compose down -v`.
-- [ ] Your own project starts with `docker compose up -d --build` and meets the checklist above.
+- [ ] Sie können zeigen, dass die Daten des Beispiels `docker compose down` überstehen und durch `docker compose down -v` gelöscht werden.
+- [ ] Ihr eigenes Projekt startet mit `docker compose up -d --build` und erfüllt die obige Checkliste.
 
-## Questions
+## Fragen
 
-1. Why could the frontend reach `http://backend:8000` under Compose without you creating a network?
-2. What is the difference between `docker compose down`, `docker compose down -v` and `docker compose stop`?
-3. Why does `depends_on` alone not guarantee that a database is ready when your app starts?
-4. Why is a secret file safer than an environment variable for a password? What does it not protect against?
+1. Warum konnte das Frontend unter Compose `http://backend:8000` erreichen, ohne dass Sie ein Netzwerk angelegt haben?
+2. Was ist der Unterschied zwischen `docker compose down`, `docker compose down -v` und `docker compose stop`?
+3. Warum garantiert `depends_on` allein nicht, dass eine Datenbank bereit ist, wenn Ihre Anwendung startet?
+4. Warum ist eine Secret-Datei für ein Passwort sicherer als eine Umgebungsvariable? Wovor schützt sie nicht?
