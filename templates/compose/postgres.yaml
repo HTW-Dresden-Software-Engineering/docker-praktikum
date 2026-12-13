@@ -1,0 +1,35 @@
+# Sidecar service: PostgreSQL
+# Copy the blocks into your own compose.yaml and adapt names and versions.
+#
+# Your app connects to:  host "db", port 5432, database/user "app",
+# password from the file /run/secrets/db_password (give your app the secret, too).
+#
+# Create the password file and keep it out of Git:
+#   echo "a-long-random-password" > db_password.txt
+#   echo "db_password.txt" >> .gitignore
+
+services:
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - db-data:/var/lib/postgresql   # PostgreSQL 18+ keeps its data below this path
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # No "ports:" - only your app needs access, through the Compose network.
+    # For a local DB client during development, add:  ports: ["127.0.0.1:5432:5432"]
+
+volumes:
+  db-data:
+
+secrets:
+  db_password:
+    file: ./db_password.txt

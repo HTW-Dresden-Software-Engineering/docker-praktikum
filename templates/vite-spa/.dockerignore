@@ -1,0 +1,12 @@
+.git/
+node_modules/
+dist/
+coverage/
+.vscode/
+# Local settings such as VITE_API_URL=http://localhost:8000 must not end up in the build
+.env
+.env.*
+Dockerfile
+.dockerignore
+compose*.yaml
+docker-compose*.yml
